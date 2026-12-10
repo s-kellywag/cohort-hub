@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Match package.json "engines", NOT a dev machine's newer Node.
+          node-version: "24"
+          cache: npm
+
+      - name: Guard against a lockfile that resolves from a private registry
+        run: |
+          grep -q 'registry.npmjs.org' .npmrc \
+            || { echo '::error::.npmrc lost its public-registry pin'; exit 1; }
+          if grep -E '"resolved": "https://' package-lock.json | grep -vq 'registry.npmjs.org'; then
+            echo '::error::package-lock.json resolves a package outside registry.npmjs.org'
+            exit 1
+          fi
+
+      # npm ci (not install) fails loudly if the lockfile drifted from package.json.
+      - run: npm ci
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+      # Production build (DEMO_MODE is not needed to build).
+      - run: npm run build
