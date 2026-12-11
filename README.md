@@ -31,7 +31,7 @@ npm run demo            # DEMO_MODE=1 next dev
 
 Open http://localhost:3000, sign in as `student01@cohort.example` (an admin) and enter the
 code `000000`. Try `student05@cohort.example` to see the member view. Demo mode keeps 24
-invented members, events, two trips, a live nomination round, a survey and eight expertise
+invented members (22 have signed in, which is the count the admin page shows), events, two trips, a live nomination round, a survey and eight expertise
 offers in memory. Nothing is emailed and nothing leaves your machine; changes reset when the
 server restarts.
 
@@ -58,8 +58,8 @@ Sign in as `student01@cohort.example`. The one-time code arrives in the local ma
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-A GitHub Actions workflow for the same gate is in `docs/ci.yml`; copy it to
-`.github/workflows/` to turn it on.
+GitHub Actions runs the same gate on every push and pull request
+(`.github/workflows/ci.yml`).
 
 ## Architecture
 

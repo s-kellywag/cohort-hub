@@ -6,7 +6,7 @@
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-CI: `docs/ci.yml` is a GitHub Actions workflow that runs all four on every push and pull request.
+CI: `.github/workflows/ci.yml` is a GitHub Actions workflow that runs all four on every push and pull request.
 Copy it to `.github/workflows/ci.yml` to switch it on. The pre-push
 hook (`sh scripts/install-hooks.sh`) runs the first three.
 
