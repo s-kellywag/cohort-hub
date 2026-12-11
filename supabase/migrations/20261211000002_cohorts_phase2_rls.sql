@@ -444,7 +444,7 @@ create policy survey_answers_select on public.survey_answers
   using (member_id = auth.uid() or (public.can_see_survey(survey_id) and public.can_admin_cohort(public.survey_cohort(survey_id))));
 
 -- ---------------------------------------------------------------------------
--- Member names, sections and WhatsApp across cohorts: names are visible
+-- Member names and WhatsApp across cohorts: names are visible
 -- program-wide; a WhatsApp number shows to the member's
 -- own cohort, to every cohort ('all'), or to the cohorts they chose.
 -- Profiles (timezone, working hours) stay within the cohort.
