@@ -2,17 +2,19 @@
 // a "use server" file must be an async Server Action, which makes these
 // untestable there. Imported back by actions.ts; behavior is unchanged.
 
-import { ALLOWED_EMAIL_DOMAIN, escapeDomain } from "../../../lib/email-domain.ts";
+import { ALLOWED_EMAIL_DOMAINS, escapeDomain } from "../../../lib/email-domain.ts";
 
 /**
  * Parse a textarea/CSV blob of emails into a clean list validated against the
- * allowed domain (production: ALLOWED_EMAIL_DOMAIN; tests inject their own).
+ * allowed domain(s) (ALLOWED_EMAIL_DOMAIN, plus staging's optional test domain;
+ * tests inject their own).
  */
 export function parseEmails(
   raw: string,
-  domain: string = ALLOWED_EMAIL_DOMAIN,
+  domain: string | readonly string[] = ALLOWED_EMAIL_DOMAINS,
 ): { valid: string[]; invalid: string[] } {
-  const re = new RegExp(`^[^@\\s]+@${escapeDomain(domain)}$`);
+  const list = typeof domain === "string" ? [domain] : domain;
+  const re = new RegExp(`^[^@\\s]+@(${list.map(escapeDomain).join("|")})$`);
   const tokens = raw
     .split(/[\s,;]+/)
     .map((t) => t.trim().toLowerCase())

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { ALLOWED_EMAIL_DOMAIN } from "@/lib/email-domain";
+import { domainsLabel } from "@/lib/email-domain";
 import { emailSchemaFor } from "./schema";
 
 const EmailSchema = emailSchemaFor();
@@ -32,7 +32,7 @@ export async function requestLoginCode(
       status: "error",
       message:
         parsed.error.issues[0]?.message ??
-        `Enter a valid @${ALLOWED_EMAIL_DOMAIN} email.`,
+        `Enter a valid ${domainsLabel()} email.`,
     };
   }
 

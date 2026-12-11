@@ -18,9 +18,17 @@ function required(name: string, value: string | undefined): string {
   return value;
 }
 
+// On a Vercel preview (staging) the configured site URL is usually the live
+// hub's, so links built from it (invites, calendar feeds) would point at
+// production. Use the branch's own URL there instead.
+const previewUrl =
+  process.env.VERCEL_ENV === "preview" && process.env.VERCEL_BRANCH_URL
+    ? `https://${process.env.VERCEL_BRANCH_URL}`
+    : null;
+
 /** Public Supabase config — also safe to read in the browser via the helpers below. */
 export const publicEnv = {
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  siteUrl: previewUrl ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
 };

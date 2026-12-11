@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 import { publicEnv } from "@/lib/env";
-import { ALLOWED_EMAIL_DOMAIN } from "@/lib/email-domain";
+import { domainsLabel } from "@/lib/email-domain";
 import type { Role } from "@/lib/db/types";
 import { parseEmails, safeHttp } from "./allowlist-emails";
 
@@ -26,7 +26,7 @@ export async function addToAllowlist(
   const sendInvite = formData.get("invite") === "on";
 
   if (valid.length === 0) {
-    return { ok: false, message: `No valid @${ALLOWED_EMAIL_DOMAIN} emails found.` };
+    return { ok: false, message: `No valid ${domainsLabel()} emails found.` };
   }
 
   const supabase = await createClient();
@@ -52,8 +52,11 @@ export async function addToAllowlist(
   if (sendInvite) {
     const adminAuth = createAdminClient();
     for (const email of valid) {
+      // The invite link only needs to bring them to the sign-in page: they then
+      // sign in with a code. (If a mail scanner opens the link first, that just
+      // confirms the account; the code still works.)
       const { error: invErr } = await adminAuth.auth.admin.inviteUserByEmail(email, {
-        redirectTo: `${publicEnv.siteUrl}/auth/confirm`,
+        redirectTo: `${publicEnv.siteUrl}/login`,
       });
       if (invErr) {
         // Most common: the person already has an account (already invited / signed

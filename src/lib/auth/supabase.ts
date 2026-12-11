@@ -44,6 +44,24 @@ class SupabaseAuthAdapter implements AuthAdapter {
     // the caller shows the same neutral message either way — never revealing who
     // is on the allowlist. Errors are logged server-side (Vercel logs) only.
     if (allowed) {
+      // Create a brand-new person's account first, already confirmed. Otherwise
+      // Supabase's first email is a "Confirm your email" link with no code
+      // (the "Confirm signup" template), and the code only comes on a second
+      // try. Already-existing accounts make this a harmless no-op error.
+      const { error: createErr } = await admin.auth.admin.createUser({ email: normalized, email_confirm: true });
+      if (createErr) {
+        // The account exists already. If an earlier attempt left it
+        // unconfirmed, Supabase keeps sending the link email: confirm it now.
+        // (members.id is the auth user's id; the trigger made that row.)
+        const { data: m } = await admin.from("members").select("id").eq("email", normalized).maybeSingle();
+        if (m?.id) {
+          const { error: confirmErr } = await admin.auth.admin.updateUserById(m.id, { email_confirm: true });
+          if (confirmErr) console.error(`[auth] couldn't confirm account: ${confirmErr.message}`);
+        } else if (createErr.status !== 422 && !/already|exists|registered/i.test(createErr.message)) {
+          console.error(`[auth] couldn't pre-create account: ${createErr.message} (status ${createErr.status ?? "?"})`);
+        }
+      }
+
       const supabase = await createClient();
       // No emailRedirectTo → the email carries the one-time code ({{ .Token }}),
       // not a clickable link. shouldCreateUser provisions the auth user on first

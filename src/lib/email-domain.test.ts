@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ALLOWED_EMAIL_DOMAIN,
+  ALLOWED_EMAIL_DOMAINS,
+  domainsLabel,
+  resolveTestEmailDomain,
   DEFAULT_EMAIL_DOMAIN,
   isAllowedDomainEmail,
   parseAllowedDomain,
@@ -61,4 +64,41 @@ test("refuses sign-in from other domains and look-alikes", () => {
 test("defaults to the configured domain when none is injected", () => {
   assert.ok(isAllowedDomainEmail(`student01@${ALLOWED_EMAIL_DOMAIN}`));
   assert.ok(!isAllowedDomainEmail("student01@another-school.test"));
+});
+
+test("staging adds a test domain outside production", () => {
+  assert.equal(
+    resolveTestEmailDomain({ VERCEL_ENV: "preview", STAGING_SIGNIN_EMAIL_DOMAIN: " Test.Example " }, D),
+    "test.example",
+  );
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: "test.example" }, D), "test.example");
+});
+
+test("production never adds a test domain", () => {
+  assert.equal(
+    resolveTestEmailDomain({ VERCEL_ENV: "production", STAGING_SIGNIN_EMAIL_DOMAIN: "test.example" }, D),
+    null,
+  );
+});
+
+test("missing, malformed or duplicate test domain is ignored", () => {
+  assert.equal(resolveTestEmailDomain({}, D), null);
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: "" }, D), null);
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: "@test.example" }, D), null);
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: "localhost" }, D), null);
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: "a.example/x" }, D), null);
+  assert.equal(resolveTestEmailDomain({ STAGING_SIGNIN_EMAIL_DOMAIN: D }, D), null);
+});
+
+test("a list of domains accepts any of them and nothing else", () => {
+  const both = ["cohort.example", "test.example"];
+  assert.ok(isAllowedDomainEmail("a@cohort.example", both));
+  assert.ok(isAllowedDomainEmail("a+x@test.example", both));
+  assert.ok(!isAllowedDomainEmail("a@other.example", both));
+  assert.ok(!isAllowedDomainEmail("a@eviltest.example", both));
+});
+
+test("with no test-domain env var only the main domain is allowed", () => {
+  if (!process.env.STAGING_SIGNIN_EMAIL_DOMAIN) assert.deepEqual(ALLOWED_EMAIL_DOMAINS, [ALLOWED_EMAIL_DOMAIN]);
+  assert.equal(domainsLabel(["a.example", "b.example"]), "@a.example or @b.example");
 });

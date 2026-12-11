@@ -279,6 +279,17 @@ export class DemoClient {
           const all = this.store.table("members").map((m) => this.userFor(m)!);
           return { data: { users: all.slice((page - 1) * perPage, page * perPage) }, error: null };
         },
+        createUser: async ({ email }: { email: string; email_confirm?: boolean }) => {
+          if (this.store.table("members").some((x) => same(x.email, email))) {
+            return { data: { user: null }, error: { message: "A user with this email address has already been registered", status: 422 } };
+          }
+          const m = this.ensureMember(email);
+          return m ? { data: { user: this.userFor(m) }, error: null } : { data: { user: null }, error: { message: "Not allowlisted", status: 400 } };
+        },
+        updateUserById: async (id: string) => {
+          const m = this.store.table("members").find((x) => x.id === id);
+          return { data: { user: this.userFor(m) }, error: m ? null : { message: "User not found", status: 404 } };
+        },
         inviteUserByEmail: async (email: string) => {
           const m = this.ensureMember(email);
           return m ? { data: { user: this.userFor(m) }, error: null } : { data: { user: null }, error: { message: "Not allowlisted" } };
