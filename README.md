@@ -1,5 +1,7 @@
 # Cohort Hub
 
+> **About this repo:** a de-identified, generally adoptable version of a hub built for a real class. Classmates' names, emails and messages, the school's name and all course material are replaced with an invented demo cohort, and the sign-in domain and cohort details are configurable so any school or group can adopt it.
+
 A private web app for one class (about 60 people) to coordinate outside the official school
 tools: a shared calendar, trips with room lists, social events, pseudonymous topic nominations
 and voting for the class reps, surveys, an expertise exchange and announcements. Only people
