@@ -91,7 +91,7 @@ function ExpertisePanel() {
 }
 
 /** Subject-picker panel for starting a study squad tied to a course. */
-function SquadPanel({ subjects }: { subjects: SubjectOption[] }) {
+function SquadPanel({ subjects, isAdmin }: { subjects: SubjectOption[]; isAdmin: boolean }) {
   const [open, setOpen] = useState(false);
   const [subjectId, setSubjectId] = useState("");
   const [state, setState] = useState<ActionState>({});
@@ -144,7 +144,14 @@ function SquadPanel({ subjects }: { subjects: SubjectOption[] }) {
           </select>
         ) : (
           <span className="text-xs text-[#9AA2A6]">
-            No subjects yet — an admin adds them under Meeting scheduling.
+            Your cohort&apos;s subjects haven&apos;t been loaded yet.{" "}
+            {isAdmin ? (
+              <a href="/admin#subjects" className="font-semibold text-[#5B21B6] underline">
+                Check Admin → Subjects
+              </a>
+            ) : (
+              "Ask your cohort admin."
+            )}
           </span>
         )}
         <button
@@ -178,11 +185,11 @@ function SquadPanel({ subjects }: { subjects: SubjectOption[] }) {
   );
 }
 
-export function CreateToolbar({ subjects }: { subjects: SubjectOption[] }) {
+export function CreateToolbar({ subjects, isAdmin = false }: { subjects: SubjectOption[]; isAdmin?: boolean }) {
   return (
     <div className="flex flex-wrap items-start gap-3">
       <ExpertisePanel />
-      <SquadPanel subjects={subjects} />
+      <SquadPanel subjects={subjects} isAdmin={isAdmin} />
     </div>
   );
 }

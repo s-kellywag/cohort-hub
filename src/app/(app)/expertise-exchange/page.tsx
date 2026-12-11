@@ -419,7 +419,7 @@ export default async function ExpertiseExchangePage() {
         join.
       </DismissibleHint>
 
-      <CreateToolbar subjects={subjectOptions} />
+      <CreateToolbar subjects={subjectOptions} isAdmin={isAdmin} />
 
       <TopicTabs
         myTopics={myTopics}

@@ -32,11 +32,22 @@ export default async function EventsPage() {
     rsvps = (data ?? []) as RsvpRow[];
   }
 
-  const goingCount = new Map<string, number>();
+  // Names for organizers and attendees. cohort_members leaves out archived
+  // people, so they are neither listed nor counted as going.
+  const peopleIds = [...new Set([...rsvps.map((r) => r.member_id), ...events.map((e) => e.created_by)])];
+  const names = new Map<string, string>();
+  if (peopleIds.length > 0) {
+    const { data } = await supabase.from("cohort_members").select("id, name").in("id", peopleIds);
+    for (const p of (data ?? []) as { id: string; name: string | null }[]) names.set(p.id, p.name || "A classmate");
+  }
+
+  const goingNames = new Map<string, string[]>();
   const iAmGoing = new Set<string>();
   for (const r of rsvps) {
-    goingCount.set(r.subject_id, (goingCount.get(r.subject_id) ?? 0) + 1);
     if (r.member_id === member.id) iAmGoing.add(r.subject_id);
+    const n = r.member_id === member.id ? "You" : names.get(r.member_id);
+    if (!n) continue;
+    goingNames.set(r.subject_id, [...(goingNames.get(r.subject_id) ?? []), n]);
   }
 
   return (
@@ -59,7 +70,9 @@ export default async function EventsPage() {
       ) : (
         <ul className="flex flex-col gap-3">
           {events.map((e) => {
-            const count = goingCount.get(e.id) ?? 0;
+            const who = (goingNames.get(e.id) ?? []).sort((a, b) => (a === "You" ? -1 : b === "You" ? 1 : a.localeCompare(b)));
+            const count = who.length;
+            const organizer = e.created_by === member.id ? "you" : names.get(e.created_by);
             const going = iAmGoing.has(e.id);
             const canManage = e.created_by === member.id || member.role === "admin";
             const waLink = whatsappLink(e.whatsapp);
@@ -79,8 +92,21 @@ export default async function EventsPage() {
                       {e.ends_at ? ` – ${formatTime(e.ends_at)}` : ""}
                       {e.location ? ` · ${e.location}` : ""}
                     </p>
+                    {organizer ? (
+                      <p className="mt-1 text-xs text-[#9AA2A6]">Organized by {organizer}</p>
+                    ) : null}
                     {e.description ? (
-                      <p className="mt-2 text-sm text-[#5A656B]">{e.description}</p>
+                      <p className="mt-2 whitespace-pre-line text-sm text-[#1E262C]">{e.description}</p>
+                    ) : (
+                      <p className="mt-2 text-sm italic text-[#9AA2A6]">No details added yet.</p>
+                    )}
+                    {count > 0 ? (
+                      <details className="mt-2 text-sm">
+                        <summary className="cursor-pointer font-semibold text-[#023069]">
+                          Who&apos;s going ({count})
+                        </summary>
+                        <p className="mt-1 text-[#5A656B]">{who.join(", ")}</p>
+                      </details>
                     ) : null}
                   </div>
                   <div className="flex flex-col items-end gap-2">
