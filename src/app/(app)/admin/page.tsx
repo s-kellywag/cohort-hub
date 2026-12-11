@@ -21,6 +21,7 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { GroupManager } from "./GroupManager";
 import { MemberSectionsAdmin } from "./MemberSectionsAdmin";
 import { PageFlags } from "./PageFlags";
+import { KeyDateAdminRow, ResidentialAdminRow } from "./CalendarAdminRows";
 import { SurveysAdmin } from "./SurveysAdmin";
 import { SwitchAdmin } from "./SwitchAdmin";
 import { selectSignedInMembers } from "./allowlist-view";
@@ -29,8 +30,6 @@ import { getPageFlags } from "@/lib/flags";
 import {
   addKeyDate,
   addResidential,
-  deleteKeyDate,
-  deleteResidential,
   revokeMember,
   setLmsConfig,
   setMemberRole,
@@ -356,22 +355,7 @@ export default async function AdminPage() {
         </form>
         <ul className="divide-y divide-[#EEF1F2]">
           {residentialRows.map((r) => (
-            <li key={r.id} className="flex items-center justify-between py-2 text-sm">
-              <span className="text-[#1E262C]">
-                🏫 {r.name}
-                {r.location ? <span className="text-[#9AA2A6]"> · {r.location}</span> : null}
-                <span className="text-[#9AA2A6]">
-                  {" "}
-                  · {r.start_date} → {r.end_date}
-                </span>
-              </span>
-              <form action={deleteResidential}>
-                <input type="hidden" name="id" value={r.id} />
-                <button type="submit" className="text-xs text-[#C0392B] hover:text-[#a32f22]">
-                  Delete
-                </button>
-              </form>
-            </li>
+            <ResidentialAdminRow key={r.id} r={r} />
           ))}
           {residentialRows.length === 0 ? (
             <li className="py-2 text-[#9AA2A6]">No trips set yet.</li>
@@ -422,21 +406,7 @@ export default async function AdminPage() {
         </form>
         <ul className="divide-y divide-[#EEF1F2]">
           {keyDateRows.map((d) => (
-            <li key={d.id} className="flex items-center justify-between py-2 text-sm">
-              <span className="text-[#1E262C]">
-                <span className="text-[#5A656B]">{d.date}</span> ·{" "}
-                {d.is_residential ? "🏫 " : ""}
-                {d.title}
-                {d.course ? <span className="text-[#9AA2A6]"> · {d.course}</span> : null}
-                {d.type ? <span className="text-[#9AA2A6]"> · {d.type}</span> : null}
-              </span>
-              <form action={deleteKeyDate}>
-                <input type="hidden" name="id" value={d.id} />
-                <button type="submit" className="text-xs text-[#C0392B] hover:text-[#a32f22]">
-                  Delete
-                </button>
-              </form>
-            </li>
+            <KeyDateAdminRow key={d.id} d={d} />
           ))}
           {keyDateRows.length === 0 ? (
             <li className="py-2 text-[#9AA2A6]">No key dates yet.</li>

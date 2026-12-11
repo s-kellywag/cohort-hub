@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
+import { sectionsToCopy, type SectionRow } from "@/lib/sections";
 
 function revalidate() {
   revalidatePath("/admin");
@@ -41,6 +42,39 @@ export async function setMemberSection(formData: FormData): Promise<void> {
   revalidate();
 }
 
+/**
+ * Set (or clear) a member's section for the whole year: written to every
+ * switch-enabled subject at once, so a member keeps one timeslot for all live
+ * classes in the year.
+ */
+export async function setMemberYearSection(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const memberId = z.string().uuid().safeParse(formData.get("member_id"));
+  const section = String(formData.get("section") ?? "");
+  if (!memberId.success) return;
+
+  const supabase = await createClient();
+  const { data: subjects } = await supabase.from("subjects").select("id").eq("switch_enabled", true);
+  const subjectIds = (subjects ?? []).map((s) => s.id as string);
+  if (subjectIds.length === 0) return;
+
+  if (section === "F1" || section === "F2") {
+    await supabase.from("member_sections").upsert(
+      subjectIds.map((subject_id) => ({ member_id: memberId.data, subject_id, section })),
+      { onConflict: "member_id,subject_id" },
+    );
+  } else if (section === "clear") {
+    await supabase
+      .from("member_sections")
+      .delete()
+      .eq("member_id", memberId.data)
+      .in("subject_id", subjectIds);
+  } else {
+    return; // "mixed" placeholder left as is: change nothing
+  }
+  revalidate();
+}
+
 // --- per-subject switching config ------------------------------------------
 
 const SubjectConfigSchema = z.object({
@@ -65,6 +99,18 @@ export async function setSubjectSwitchConfig(formData: FormData): Promise<void> 
       switches_per_student: parsed.data.switchesPerStudent,
     })
     .eq("id", parsed.data.subjectId);
+
+  // Switching a subject on: carry each member's year section onto it, so a new
+  // live virtual class needs no per-member setup. Existing rows are left alone.
+  if (parsed.data.switchEnabled) {
+    const { data: rows } = await supabase.from("member_sections").select("member_id, subject_id, section");
+    const toAdd = sectionsToCopy((rows ?? []) as SectionRow[], parsed.data.subjectId);
+    if (toAdd.length > 0) {
+      await supabase
+        .from("member_sections")
+        .upsert(toAdd, { onConflict: "member_id,subject_id", ignoreDuplicates: true });
+    }
+  }
   revalidate();
 }
 

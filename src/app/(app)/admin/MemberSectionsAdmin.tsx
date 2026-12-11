@@ -1,7 +1,9 @@
 import { createClient } from "@/lib/db/server";
 import { displayName } from "@/lib/display";
 import type { Section, SubjectRow } from "@/lib/db/types";
+import { yearSection, type SectionRow } from "@/lib/sections";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { YearSectionsList } from "./YearSectionsList";
 import { setMemberSection } from "./switch-actions";
 
 const selectCls =
@@ -10,9 +12,10 @@ const smallBtn =
   "rounded-md border border-[#D6DBDE] px-2 py-1 text-xs font-semibold text-[#023069] hover:bg-[#E7EDF1]";
 
 /**
- * Admin editor for each member's F1/F2 section, per switch-enabled subject.
- * Sections are normally seeded in bulk; this is for fixing individuals, adding
- * the not-yet-joined people once they sign in, and future modules.
+ * Admin editor for each member's F1/F2 section. A member keeps one section for
+ * every live class in the year, so the main list sets it once per member across
+ * all switch-enabled subjects. The per-class editor below stays for the rare
+ * exception.
  */
 export async function MemberSectionsAdmin() {
   const supabase = await createClient();
@@ -42,12 +45,28 @@ export async function MemberSectionsAdmin() {
     bySubject.get(r.subject_id)!.set(r.member_id, r.section);
   }
 
+  const allRows = (sectionsData ?? []) as SectionRow[];
+  const subjectIds = subjects.map((s) => s.id);
+  const yearRows = members.map((m) => ({
+    id: m.id,
+    label: displayName(m),
+    email: m.email,
+    section: yearSection(allRows, m.id, subjectIds),
+  }));
+
   return (
     <CollapsibleSection title="Member sections (F1/F2)" id="member-sections">
       <p className="mb-3 text-xs text-[#9AA2A6]">
-        Each member&apos;s timeslot per switch-enabled subject. Usually seeded in
-        bulk; edit here to fix individuals or set sections for a new module.
+        Each member&apos;s timeslot for the year. Saving sets it for every live
+        class with switching on ({subjects.map((s) => s.name).join(", ") || "none yet"}),
+        and a class you switch on later picks it up automatically.
       </p>
+      {subjects.length > 0 ? <YearSectionsList rows={yearRows} /> : null}
+      <details className="mt-4">
+        <summary className="cursor-pointer text-xs font-semibold text-[#5A656B]">
+          Exceptions: set one class only
+        </summary>
+        <div className="mt-3">
       {subjects.length === 0 ? (
         <p className="text-sm text-[#9AA2A6]">No switch-enabled subjects yet.</p>
       ) : null}
@@ -100,6 +119,8 @@ export async function MemberSectionsAdmin() {
           );
         })}
       </div>
+        </div>
+      </details>
     </CollapsibleSection>
   );
 }

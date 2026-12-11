@@ -186,6 +186,35 @@ export async function addKeyDate(formData: FormData): Promise<void> {
   revalidatePath("/dashboard");
 }
 
+/** Edit an existing key date in place (same fields and rules as adding one). */
+export async function updateKeyDate(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  const parsed = KeyDateSchema.safeParse({
+    title: formData.get("title"),
+    course: formData.get("course") || undefined,
+    date: formData.get("date"),
+    type: formData.get("type") || undefined,
+    is_residential: formData.get("is_residential") === "on",
+  });
+  if (!id.success || !parsed.success) return;
+
+  const supabase = await createClient();
+  await supabase
+    .from("key_dates")
+    .update({
+      title: parsed.data.title,
+      course: parsed.data.course ?? null,
+      date: parsed.data.date,
+      type: parsed.data.type ?? null,
+      is_residential: Boolean(parsed.data.is_residential),
+    })
+    .eq("id", id.data);
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+}
+
 export async function deleteKeyDate(formData: FormData): Promise<void> {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
@@ -196,12 +225,14 @@ export async function deleteKeyDate(formData: FormData): Promise<void> {
   revalidatePath("/dashboard");
 }
 
-const ResidentialSchema = z.object({
-  name: z.string().trim().min(2).max(140),
-  location: z.string().trim().max(140).optional(),
-  start_date: z.string().min(1),
-  end_date: z.string().min(1),
-});
+const ResidentialSchema = z
+  .object({
+    name: z.string().trim().min(2).max(140),
+    location: z.string().trim().max(140).optional(),
+    start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .refine((r) => r.end_date >= r.start_date, { message: "End must be on or after start" });
 
 export async function addResidential(formData: FormData): Promise<void> {
   await requireAdmin();
@@ -223,6 +254,35 @@ export async function addResidential(formData: FormData): Promise<void> {
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   revalidatePath("/calendar");
+}
+
+/** Edit a residential week in place. Stays, events and RSVPs stay attached. */
+export async function updateResidential(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  const parsed = ResidentialSchema.safeParse({
+    name: formData.get("name"),
+    location: formData.get("location") || undefined,
+    start_date: formData.get("start_date"),
+    end_date: formData.get("end_date"),
+  });
+  if (!id.success || !parsed.success) return;
+
+  const supabase = await createClient();
+  await supabase
+    .from("residentials")
+    .update({
+      name: parsed.data.name,
+      location: parsed.data.location ?? null,
+      start_date: parsed.data.start_date,
+      end_date: parsed.data.end_date,
+    })
+    .eq("id", id.data);
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+  revalidatePath("/residentials");
+  revalidatePath(`/residentials/${id.data}`);
 }
 
 export async function deleteResidential(formData: FormData): Promise<void> {

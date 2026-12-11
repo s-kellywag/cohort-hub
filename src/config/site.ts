@@ -25,6 +25,11 @@ export const SITE = {
    * classes are scheduled in.
    */
   timeZone: "Europe/London",
+  /**
+   * Labels members read for the two live class timeslots. The codes are fixed
+   * (F1 = earlier, F2 = later; the database checks them).
+   */
+  sections: { F1: "Session 1 (earlier)", F2: "Session 2 (later)" },
 } as const;
 
 export type SiteConfig = typeof SITE;

@@ -9,6 +9,7 @@ import {
   deleteSubject,
   linkGroupSubject,
   removeGroupMember,
+  updateGroup,
   unlinkGroupSubject,
 } from "./scheduling-actions";
 
@@ -38,6 +39,15 @@ export function GroupManager({
   const subjectsById = new Map(subjects.map((s) => [s.id, s]));
   const membersById = new Map(members.map((m) => [m.id, m]));
   const memberLabel = (m: AssignableMember) => `${displayName(m)} · ${m.email}`;
+  // Which group(s) each member is already in, so a reshuffle for a new module
+  // can be done from one screen.
+  const groupNamesByMember = new Map<string, string[]>();
+  for (const gm of groupMembers) {
+    const g = groups.find((x) => x.id === gm.group_id);
+    if (!g) continue;
+    groupNamesByMember.set(gm.member_id, [...(groupNamesByMember.get(gm.member_id) ?? []), g.name]);
+  }
+  const ungrouped = members.filter((m) => !groupNamesByMember.has(m.id));
 
   return (
     <>
@@ -71,8 +81,18 @@ export function GroupManager({
       <CollapsibleSection title="Working groups" count={groups.length} id="groups">
         <p className="mb-3 text-xs text-[#9AA2A6]">
           Assign members to a group and link the subjects it covers. Members must
-          have signed in at least once before they can be added.
+          have signed in at least once before they can be added. Open a group to
+          rename it, set its WhatsApp link, or add several members at once (hold
+          Ctrl or ⌘ to pick more than one).
         </p>
+        {ungrouped.length > 0 ? (
+          <details className="mb-3 rounded-lg bg-[#FBF6EE] px-3 py-2 text-xs text-[#8A6A3A]">
+            <summary className="cursor-pointer font-semibold">
+              {ungrouped.length} member{ungrouped.length === 1 ? "" : "s"} not in any group
+            </summary>
+            <p className="mt-1">{ungrouped.map((m) => displayName(m)).join(", ")}</p>
+          </details>
+        ) : null}
         <form action={addGroup} className="mb-4 flex flex-wrap gap-3">
           <input name="name" required placeholder="Group name (e.g. Group A)" className={`${inputCls} flex-1`} />
           <button type="submit" className={primaryBtn}>Add group</button>
@@ -97,7 +117,25 @@ export function GroupManager({
                   <span className="text-xs text-[#9AA2A6] transition-transform group-open/grp:rotate-90">▸</span>
                 </summary>
                 <div className="border-t border-[#EEF1F2] p-4">
-                  <div className="mb-3 flex justify-end">
+                  <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                    <form action={updateGroup} className="flex flex-1 flex-wrap items-end gap-2">
+                      <input type="hidden" name="id" value={g.id} />
+                      <label className="text-xs text-[#5A656B]">
+                        Name
+                        <input name="name" required defaultValue={g.name} className={`mt-1 block ${inputCls}`} />
+                      </label>
+                      <label className="min-w-[14rem] flex-1 text-xs text-[#5A656B]">
+                        WhatsApp link
+                        <input
+                          name="whatsapp_url"
+                          type="url"
+                          defaultValue={g.whatsapp_url ?? ""}
+                          placeholder="https://chat.whatsapp.com/…"
+                          className={`mt-1 block w-full ${inputCls}`}
+                        />
+                      </label>
+                      <button type="submit" className={smallBtn}>Save</button>
+                    </form>
                     <form action={deleteGroup}>
                       <input type="hidden" name="id" value={g.id} />
                       <button type="submit" className={deleteBtn}>Delete group</button>
@@ -160,13 +198,25 @@ export function GroupManager({
                   {availableMembers.length > 0 ? (
                     <form action={addGroupMember} className="flex gap-2">
                       <input type="hidden" name="group_id" value={g.id} />
-                      <select name="member_id" required aria-label={`Add a member to ${g.name}`} className={`${inputCls} flex-1 text-xs`}>
-                        <option value="">Add a member…</option>
-                        {availableMembers.map((m) => (
-                          <option key={m.id} value={m.id}>{memberLabel(m)}</option>
-                        ))}
+                      <select
+                        name="member_id"
+                        multiple
+                        required
+                        size={Math.min(6, availableMembers.length)}
+                        aria-label={`Add members to ${g.name}`}
+                        className={`${inputCls} flex-1 text-xs`}
+                      >
+                        {availableMembers.map((m) => {
+                          const other = groupNamesByMember.get(m.id);
+                          return (
+                            <option key={m.id} value={m.id}>
+                              {memberLabel(m)}
+                              {other ? ` (in ${other.join(", ")})` : ""}
+                            </option>
+                          );
+                        })}
                       </select>
-                      <button type="submit" className={smallBtn}>Add</button>
+                      <button type="submit" className={`${smallBtn} self-start`}>Add selected</button>
                     </form>
                   ) : null}
                 </div>

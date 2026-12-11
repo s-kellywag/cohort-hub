@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SITE } from "@/config/site";
 import { requirePageEnabled } from "@/lib/flags";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
@@ -21,9 +22,9 @@ export const metadata = { title: "Class switches" };
 
 const ACTIVE: SwitchRequestRow["status"][] = ["pending", "approved"];
 
-/** F1 → the earlier "Session 1"; F2 → the later "Session 3". */
+/** The member-facing label for a timeslot (src/config/site.ts). */
 function slotLabel(section: Section): string {
-  return section === "F1" ? "Session 1 (earlier)" : "Session 3 (later)";
+  return SITE.sections[section];
 }
 
 export default async function SwitchesPage() {
