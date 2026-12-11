@@ -37,7 +37,7 @@ export async function createSwitchRequest(
   const [{ data: subject }, { data: sectionRow }] = await Promise.all([
     admin
       .from("subjects")
-      .select("switch_enabled, switches_per_student")
+      .select("switch_enabled, switches_per_student, cohort_id")
       .eq("id", classDay.subject_id)
       .maybeSingle(),
     admin
@@ -48,6 +48,10 @@ export async function createSwitchRequest(
       .maybeSingle(),
   ]);
 
+  // The service key skips access rules: only classes of the member's own cohort.
+  if (!subject || subject.cohort_id !== member.cohort_id) {
+    return { ok: false, message: "That class no longer exists." };
+  }
   if (!sectionRow) {
     return { ok: false, message: "You don't have a section assigned for this subject." };
   }

@@ -37,5 +37,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      # Every migration applied from scratch to an in-memory Postgres (PGlite),
+      # the cohort isolation checks, and the demo seed on top. No keys needed.
+      - run: npm run test:rls
+
       # Production build (DEMO_MODE is not needed to build).
       - run: npm run build

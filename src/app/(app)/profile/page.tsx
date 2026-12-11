@@ -5,12 +5,16 @@ import { LmsFeedForm } from "./LmsFeedForm";
 import { WhatsappForm } from "./WhatsappForm";
 import { SchedulingProfileForm } from "./SchedulingProfileForm";
 import { CalendarSubscribe } from "./CalendarSubscribe";
+import { getCohorts } from "@/lib/cohorts-server";
 
 export const metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const member = await requireMember();
   const subscribeUrl = `${publicEnv.siteUrl}/api/calendar/${member.calendar_token}`;
+  const cohorts = await getCohorts();
+  const myCohort = cohorts.find((c) => c.id === member.cohort_id);
+  const otherCohorts = cohorts.filter((c) => c.id !== member.cohort_id);
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-6">
@@ -19,6 +23,15 @@ export default async function ProfilePage() {
         <p className="mt-1 text-sm text-[#5A656B]">
           We keep only what&apos;s needed to sign in and coordinate — richer
           profiles live in your school&apos;s own directory.
+        </p>
+        <p className="mt-3 text-sm text-[#1E262C]">
+          Your cohort:{" "}
+          <span className="rounded-[5px] bg-[#E7EDF1] px-2 py-0.5 text-[12px] font-bold tracking-[0.08em] text-[#023069]">
+            {myCohort?.name ?? "Not set"}
+          </span>
+          {member.is_owner ? (
+            <span className="ml-2 text-xs text-[#5A656B]">(hub owner: you can see every cohort)</span>
+          ) : null}
         </p>
       </div>
 
@@ -33,7 +46,13 @@ export default async function ProfilePage() {
 
       <section className="rounded-2xl border border-[#E5E9EB] bg-white p-6">
         <h2 className="mb-3 font-display font-semibold text-[#0E151B]">WhatsApp contact</h2>
-        <WhatsappForm current={member.whatsapp} />
+        <WhatsappForm
+          current={member.whatsapp}
+          scope={member.whatsapp_scope ?? "own"}
+          chosen={member.whatsapp_cohorts ?? []}
+          myCohortName={myCohort?.name ?? "your cohort"}
+          otherCohorts={otherCohorts.map((c) => ({ id: c.id, name: c.name }))}
+        />
       </section>
 
       <section className="rounded-2xl border border-[#E5E9EB] bg-white p-6">

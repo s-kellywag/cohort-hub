@@ -20,12 +20,15 @@ export function TopNav({
   email,
   whatsappUrl,
   flags,
+  badge,
 }: {
   isAdmin: boolean;
   unread: number;
   email: string;
   whatsappUrl?: string;
   flags: PageFlags;
+  /** The member's cohort badge (falls back to SITE.cohortBadge). */
+  badge: string;
 }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
@@ -50,7 +53,7 @@ export function TopNav({
             {SITE.appName}
           </span>
           <span className="hidden rounded-[5px] bg-[#E7EDF1] px-2 py-1 text-[10px] font-bold tracking-[0.14em] text-[#023069] sm:inline">
-            {SITE.cohortBadge}
+            {badge}
           </span>
         </Link>
 

@@ -98,3 +98,13 @@ test("scales: 200-member cohort filters correctly", () => {
   }));
   assert.equal(selectSignedInMembers(members).length, 100);
 });
+
+test("filters by cohort and searches the cohort name", () => {
+  const rows = [
+    { email: "a@cohort.example", role: "member", status: "active", created_at: "2026-01-01", cohort: "NORTH 27" },
+    { email: "b@cohort.example", role: "member", status: "active", created_at: "2026-01-02", cohort: "SOUTH 27" },
+  ] as Parameters<typeof selectAllowlistRows>[0];
+  const base = { query: "", sortKey: "email" as const, sortDir: "asc" as const };
+  assert.deepEqual(selectAllowlistRows(rows, { ...base, cohort: "SOUTH 27" }).map((r) => r.email), ["b@cohort.example"]);
+  assert.deepEqual(selectAllowlistRows(rows, { ...base, query: "north" }).map((r) => r.email), ["a@cohort.example"]);
+});

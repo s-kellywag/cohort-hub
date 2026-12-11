@@ -3,6 +3,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/db/admin";
 import { serverEnv } from "@/lib/env";
 import { SITE } from "@/config/site";
+import { getCurrentMember } from "@/lib/auth";
+import { getDefaultCohortId } from "@/lib/cohorts-server";
 
 /**
  * Read app config from the admin-editable `app_config` table, falling back to
@@ -14,12 +16,21 @@ import { SITE } from "@/config/site";
  * exposed to members. Reading it here (server-side only) keeps the URL private —
  * members only ever receive parsed calendar events and the public LMS link.
  */
+/** The signed-in member's cohort (settings are per cohort); the first cohort when unknown. */
+async function viewerCohort(): Promise<string | null> {
+  const member = await getCurrentMember();
+  return member?.cohort_id ?? (await getDefaultCohortId());
+}
+
 async function getConfigValue(key: string): Promise<string> {
   try {
+    const cohortId = await viewerCohort();
+    if (!cohortId) return "";
     const supabase = createAdminClient();
     const { data } = await supabase
       .from("app_config")
       .select("value")
+      .eq("cohort_id", cohortId)
       .eq("key", key)
       .maybeSingle();
     return (data?.value ?? "").trim();
@@ -29,13 +40,18 @@ async function getConfigValue(key: string): Promise<string> {
 }
 
 export async function getLmsConfig(): Promise<{ link: string; icsUrl: string }> {
-  const [link, icsUrl] = await Promise.all([
+  const [link, icsUrl, cohortId, defaultId] = await Promise.all([
     getConfigValue("LMS_LINK"),
     getConfigValue("LMS_ICS_URL"),
+    viewerCohort(),
+    getDefaultCohortId(),
   ]);
+  // The LMS_LINK / LMS_ICS_URL env fallbacks belong to the first (default)
+  // cohort: never show them to another cohort.
+  const isDefault = cohortId !== null && cohortId === defaultId;
   return {
-    link: link || serverEnv.lmsLinkFallback,
-    icsUrl: icsUrl || serverEnv.lmsIcsUrlFallback,
+    link: link || (isDefault ? serverEnv.lmsLinkFallback : ""),
+    icsUrl: icsUrl || (isDefault ? serverEnv.lmsIcsUrlFallback : ""),
   };
 }
 

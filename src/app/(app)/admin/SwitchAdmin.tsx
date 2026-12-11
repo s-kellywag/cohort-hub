@@ -29,17 +29,24 @@ export async function SwitchAdmin() {
   const admin = createAdminClient();
   const anchor = await getSwitchAnchor();
 
-  const [{ data: subjectsData }, { data: daysData }, { data: reqData }] = await Promise.all([
-    supabase
-      .from("subjects")
-      .select("id, name, switch_enabled, switches_per_student")
-      .order("name", { ascending: true }),
-    admin.from("class_days").select("*").order("date", { ascending: true }),
-    admin
-      .from("switch_requests")
-      .select("id, member_id, class_day_id, from_section, to_section, status, created_at")
-      .in("status", ["pending", "approved"]),
-  ]);
+  // Subjects come through the access rules (this admin's cohort only); the
+  // service-key reads below are then limited to those subjects' class days.
+  const { data: subjectsData } = await supabase
+    .from("subjects")
+    .select("id, name, switch_enabled, switches_per_student")
+    .order("name", { ascending: true });
+  const subjectIds = (subjectsData ?? []).map((s) => s.id as string);
+  const { data: daysData } = subjectIds.length
+    ? await admin.from("class_days").select("*").in("subject_id", subjectIds).order("date", { ascending: true })
+    : { data: [] };
+  const dayIds = (daysData ?? []).map((d) => d.id as string);
+  const { data: reqData } = dayIds.length
+    ? await admin
+        .from("switch_requests")
+        .select("id, member_id, class_day_id, from_section, to_section, status, created_at")
+        .in("class_day_id", dayIds)
+        .in("status", ["pending", "approved"])
+    : { data: [] };
 
   const subjects = (subjectsData ?? []) as Pick<
     SubjectRow,

@@ -116,7 +116,7 @@ class SupabaseAuthAdapter implements AuthAdapter {
     const { data } = await supabase
       .from("members")
       .select(
-        "id, email, name, role, created_at, archived_at, lms_ics_url, calendar_token, whatsapp, timezone, home_city, work_start, work_end",
+        "id, email, name, role, created_at, archived_at, lms_ics_url, calendar_token, whatsapp, timezone, home_city, work_start, work_end, cohort_id, is_owner, whatsapp_scope, whatsapp_cohorts",
       )
       .eq("id", user.id)
       .maybeSingle();

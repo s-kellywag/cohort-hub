@@ -28,25 +28,33 @@ export async function GET(
   const admin = createAdminClient();
   const { data: member } = await admin
     .from("members")
-    .select("id")
+    .select("id, cohort_id")
     .eq("calendar_token", token)
     .is("archived_at", null)
     .maybeSingle();
   if (!member) {
     return new Response("Not found", { status: 404 });
   }
+  const cohort = member.cohort_id as string;
+  if (!/^[0-9a-f-]{36}$/i.test(cohort)) {
+    return new Response("Not found", { status: 404 });
+  }
 
   const [{ data: social }, { data: rEvents }, { data: residentials }, { data: meetings }, { data: keyDates }, { data: exchange }] =
     await Promise.all([
+      // The service key skips access rules, so every read is limited here to
+      // the member's cohort (plus events shared with every cohort).
       admin
         .from("events")
-        .select("id, title, description, location, starts_at, ends_at, is_virtual"),
+        .select("id, title, description, location, starts_at, ends_at, is_virtual, created_by")
+        .or(`cohort_id.is.null,cohort_id.eq.${cohort}`),
       admin
         .from("residential_events")
-        .select("id, title, description, place, starts_at"),
-      admin.from("residentials").select("id, name, location, start_date, end_date"),
-      admin.from("admin_meetings").select("id, title, meeting_date"),
-      admin.from("key_dates").select("id, title, date, type"),
+        .select("id, title, description, place, starts_at, created_by, residentials!inner(cohort_id)")
+        .or(`cohort_id.is.null,cohort_id.eq.${cohort}`, { referencedTable: "residentials" }),
+      admin.from("residentials").select("id, name, location, start_date, end_date").or(`cohort_id.is.null,cohort_id.eq.${cohort}`),
+      admin.from("admin_meetings").select("id, title, meeting_date").eq("cohort_id", cohort),
+      admin.from("key_dates").select("id, title, date, type").or(`cohort_id.is.null,cohort_id.eq.${cohort}`),
       admin
         .from("exchange_sessions")
         .select(
@@ -55,9 +63,14 @@ export async function GET(
         .eq("status", "confirmed"),
     ]);
 
+  // Archived members' events are hidden everywhere, feed included; this route
+  // reads with the service key, so filter here as the access rules would.
+  const { data: archivedRows } = await admin.from("members").select("id").not("archived_at", "is", null);
+  const archived = new Set(((archivedRows ?? []) as { id: string }[]).map((m) => m.id));
+
   const events: IcsEvent[] = [];
 
-  for (const s of social ?? []) {
+  for (const s of (social ?? []).filter((x) => !archived.has(x.created_by as string))) {
     events.push({
       uid: `social-${s.id}@cohort-hub`,
       title: s.title as string,
@@ -68,7 +81,7 @@ export async function GET(
       description: (s.description as string) ?? undefined,
     });
   }
-  for (const e of rEvents ?? []) {
+  for (const e of (rEvents ?? []).filter((x) => !archived.has(x.created_by as string))) {
     events.push({
       uid: `resevent-${e.id}@cohort-hub`,
       title: e.title as string,

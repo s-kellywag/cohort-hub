@@ -14,6 +14,7 @@ type SortKey = AllowlistSortKey;
 
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "email", label: "Email" },
+  { key: "cohort", label: "Cohort" },
   { key: "role", label: "Role" },
   { key: "status", label: "Status" },
   { key: "created_at", label: "Added" },
@@ -21,6 +22,8 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 
 export function AllowlistTable({ rows }: { rows: Row[] }) {
   const [query, setQuery] = useState("");
+  const [cohort, setCohort] = useState("");
+  const cohorts = useMemo(() => [...new Set(rows.map((r) => r.cohort ?? "").filter(Boolean))].sort(), [rows]);
   // Default matches the server order: oldest invites first.
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -35,20 +38,37 @@ export function AllowlistTable({ rows }: { rows: Row[] }) {
   }
 
   const visible = useMemo(
-    () => selectAllowlistRows(rows, { query, sortKey, sortDir }),
-    [rows, query, sortKey, sortDir],
+    () => selectAllowlistRows(rows, { query, sortKey, sortDir, cohort }),
+    [rows, query, sortKey, sortDir, cohort],
   );
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+      {cohorts.length > 1 ? (
+        <select
+          value={cohort}
+          onChange={(e) => setCohort(e.target.value)}
+          aria-label="Filter the allowlist by cohort"
+          className="rounded-lg border border-[#D6DBDE] bg-[#FAFAFB] px-3 py-2 text-sm text-[#0E151B] outline-none focus:border-[#023069]"
+        >
+          <option value="">All cohorts</option>
+          {cohorts.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <input
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        aria-label="Search the allowlist by email, role, or status"
-        placeholder="Search by email, role, or status…"
+        aria-label="Search the allowlist by email, cohort, role, or status"
+        placeholder="Search by email, cohort, role, or status…"
         className="w-full max-w-sm rounded-lg border border-[#D6DBDE] bg-[#FAFAFB] px-3 py-2 text-sm text-[#0E151B] outline-none focus:border-[#023069] sm:w-72"
       />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="text-[#9AA2A6]">
@@ -84,6 +104,7 @@ export function AllowlistTable({ rows }: { rows: Row[] }) {
             {visible.map((row) => (
               <tr key={row.email} className="border-b border-[#EEF1F2]">
                 <td className="py-2 pr-4 text-[#1E262C]">{row.email}</td>
+                <td className="py-2 pr-4 text-[#5A656B]">{row.cohort ?? "—"}</td>
                 <td className="py-2 pr-4 text-[#5A656B]">{row.role}</td>
                 <td className="py-2 pr-4">
                   {row.status === "active" ? (
@@ -116,10 +137,10 @@ export function AllowlistTable({ rows }: { rows: Row[] }) {
             ))}
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-3 text-[#9AA2A6]">
+                <td colSpan={6} className="py-3 text-[#9AA2A6]">
                   {rows.length === 0
                     ? "No allowlist entries yet."
-                    : "No entries match your search."}
+                    : "No entries match your search or cohort filter."}
                 </td>
               </tr>
             ) : null}

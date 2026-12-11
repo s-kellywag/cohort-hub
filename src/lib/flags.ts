@@ -1,7 +1,7 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
-import { requireMember } from "@/lib/auth";
+import { getCurrentMember, requireMember } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { isPageVisible, type PageFlags } from "@/lib/pages";
 import type { MemberRow } from "@/lib/db/types";
@@ -13,7 +13,13 @@ import type { MemberRow } from "@/lib/db/types";
  */
 export async function getPageFlags(): Promise<PageFlags> {
   const supabase = await createClient();
-  const { data } = await supabase.from("feature_flags").select("key, enabled");
+  // Flags are per cohort. Filter explicitly: the owner can read every cohort's.
+  const member = await getCurrentMember();
+  if (!member) return {};
+  const { data } = await supabase
+    .from("feature_flags")
+    .select("key, enabled")
+    .eq("cohort_id", member.cohort_id);
   const flags: PageFlags = {};
   for (const row of data ?? []) flags[row.key as string] = row.enabled as boolean;
   return flags;

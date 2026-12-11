@@ -16,7 +16,8 @@
     "demo:seed": "node scripts/make-demo-cohort.mjs",
     "seed:admin": "node --env-file=.env.local scripts/seed-admin.mjs",
     "provision:accounts": "node --env-file=.env.local scripts/provision-allowlist.mjs",
-    "diagnose:login": "node --env-file=.env.local scripts/diagnose-login.mjs"
+    "diagnose:login": "node --env-file=.env.local scripts/diagnose-login.mjs",
+    "test:rls": "node tests/rls/cohort-isolation.mjs && node tests/rls/seed-applies.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.20",
@@ -36,6 +37,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

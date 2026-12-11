@@ -28,6 +28,13 @@ function schema(): Map<string, Set<string>> {
   for (const m of noComments.matchAll(/alter table (?:if exists )?public\.(\w+)\s+add column if not exists (\w+)/g)) {
     tables.get(m[1])?.add(m[2]);
   }
+  // Columns added to several tables in a loop: foreach t in array array['a', 'b'] loop ... end loop.
+  for (const m of noComments.matchAll(/foreach t in array array\[([^\]]+)\][\s\S]*?loop([\s\S]*?)end loop/g)) {
+    const names = [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+    for (const col of m[2].matchAll(/add column if not exists (\w+)/g)) {
+      for (const n of names) tables.get(n)?.add(col[1]);
+    }
+  }
   for (const m of noComments.matchAll(/alter table (?:if exists )?public\.(\w+) rename column (\w+) to (\w+)/g)) {
     const t = tables.get(m[1]);
     if (t?.delete(m[2])) t.add(m[3]);

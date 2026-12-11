@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 import { notifyAllMembers } from "@/lib/topics";
+import { postCohort } from "@/lib/cohort-scope";
 import {
   loadQuestions,
   loadSurvey,
@@ -80,7 +81,10 @@ async function notifyIfVisible(supabase: Db, surveyId: string, zone: string): Pr
   if (!survey || survey.notified_at || !survey.closes_at) return false;
   if (surveyPhase(survey, Date.now()) !== "open") return false;
   if (!(await surveysVisibleToMembers())) return false;
+  const { data: scope } = await supabase.from("surveys").select("cohort_id").eq("id", surveyId).maybeSingle();
+  if (!scope) return false;
   await notifyAllMembers(
+    (scope.cohort_id as string | null) ?? null,
     "survey",
     `New survey: ${survey.title} — closes ${formatClosing(survey.closes_at, zone)}`,
     `/surveys/${surveyId}`,
@@ -103,7 +107,13 @@ export async function createSurvey(fd: FormData): Promise<void> {
   const supabase = await createClient();
   const { data, error: dbError } = await supabase
     .from("surveys")
-    .insert({ title: title.slice(0, 200), intro, closes_at: iso, created_by: admin.id })
+    .insert({
+      title: title.slice(0, 200),
+      intro,
+      closes_at: iso,
+      created_by: admin.id,
+      cohort_id: postCohort(fd.get("audience"), admin.cohort_id, true),
+    })
     .select("id")
     .single();
   if (dbError || !data) back(null, { error: "Couldn't create the survey." });
@@ -227,6 +237,9 @@ export async function clearResponses(fd: FormData): Promise<void> {
   const id = str(fd, "id");
   if (!id) return;
   if (str(fd, "confirm") !== "CLEAR") back(id, { error: "Type CLEAR to confirm." }, "/results");
+  // The service key skips access rules: first prove this admin may manage the
+  // survey (the access rules only return surveys of their cohort or shared with every cohort).
+  if (!(await loadSurvey(await createClient(), id))) back(id, { error: "Survey not found." }, "/results");
   const adminDb = createAdminClient();
   const { error } = await adminDb.from("survey_responses").delete().eq("survey_id", id);
   if (error) back(id, { error: "Couldn't clear the responses." }, "/results");

@@ -123,8 +123,8 @@ export async function setSwitchAnchor(formData: FormData): Promise<void> {
   await supabase
     .from("app_config")
     .upsert(
-      { key: "SWITCH_EARLIER_START", value: time, updated_by: admin.id, updated_at: new Date().toISOString() },
-      { onConflict: "key" },
+      { cohort_id: admin.cohort_id, key: "SWITCH_EARLIER_START", value: time, updated_by: admin.id, updated_at: new Date().toISOString() },
+      { onConflict: "cohort_id,key" },
     );
   revalidate();
 }
@@ -186,11 +186,22 @@ export async function setClassDayZoom(formData: FormData): Promise<void> {
 
 // --- approvals --------------------------------------------------------------
 
+/**
+ * The service key skips access rules, so first prove (through the access
+ * rules) that this admin may see the request: only requests on their own
+ * cohort's classes come back.
+ */
+async function canManageRequest(id: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("switch_requests").select("id").eq("id", id).maybeSingle();
+  return Boolean(data);
+}
+
 /** Approve a pending request (capacity re-checked) and notify the member with the link. */
 export async function approveSwitch(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  if (!id) return;
+  if (!id || !(await canManageRequest(id))) return;
   const db = createAdminClient();
 
   const { data: req } = await db
@@ -242,7 +253,7 @@ export async function approveSwitch(formData: FormData): Promise<void> {
 export async function denySwitch(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  if (!id) return;
+  if (!id || !(await canManageRequest(id))) return;
   const db = createAdminClient();
   const { data: req } = await db
     .from("switch_requests")

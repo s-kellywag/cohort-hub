@@ -130,6 +130,11 @@ export async function clearPollResponses(formData: FormData): Promise<void> {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
+  // The service key skips access rules: first prove this admin may see the
+  // poll (the access rules return only their own cohort's polls).
+  const supabase = await createClient();
+  const { data: poll } = await supabase.from("timeslot_polls").select("id").eq("id", id).maybeSingle();
+  if (!poll) return;
   // Service role: timeslot_responses has no DELETE RLS policy (responses are
   // member-owned), so an admin reset must go through the admin client.
   const admin = createAdminClient();

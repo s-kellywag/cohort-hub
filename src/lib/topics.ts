@@ -132,19 +132,20 @@ export async function getUnreadCount(): Promise<number> {
 }
 
 /**
- * Fan out a notification to every active member. Uses the service role because
- * it writes rows owned by other members (system-generated). Server-side only.
+ * Fan out a notification to every active member of one cohort, or of the
+ * whole program when `cohortId` is null. Uses the service role because it
+ * writes rows owned by other members (system-generated). Server-side only.
  */
 export async function notifyAllMembers(
+  cohortId: string | null,
   type: string,
   body: string,
   link?: string,
 ): Promise<void> {
   const admin = createAdminClient();
-  const { data: members } = await admin
-    .from("members")
-    .select("id")
-    .is("archived_at", null);
+  let q = admin.from("members").select("id").is("archived_at", null);
+  if (cohortId !== null) q = q.eq("cohort_id", cohortId);
+  const { data: members } = await q;
   const rows = (members ?? []).map((m: { id: string }) => ({
     member_id: m.id,
     type,

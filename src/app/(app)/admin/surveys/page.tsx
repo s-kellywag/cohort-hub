@@ -1,3 +1,4 @@
+import { AudienceSelect } from "@/components/AudienceSelect";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
@@ -97,6 +98,7 @@ export default async function AdminSurveysPage({
             Closes <span className="text-xs text-[#9AA2A6]">(your time zone: {zone.replace(/_/g, " ")}; you can set it later)</span>
             <input name="closes_local" type="datetime-local" className={`mt-1 ${inputCls}`} />
           </label>
+          <AudienceSelect />
           <button type="submit" className={`self-start ${primaryBtn}`}>
             Create draft
           </button>

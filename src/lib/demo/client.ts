@@ -12,8 +12,10 @@ import { getDemoStore, NATURAL_KEYS, type DemoStore, type Row } from "./store";
  * match/filter, order, limit, single, maybeSingle, count) over the in-memory
  * demo store, plus enough of `auth`, `auth.admin`, `storage` and `rpc` for the
  * pages to work. It emulates the row-level-security rules that decide which
- * rows a member sees (own votes, own notifications, own survey answers); the
- * real rules live in supabase/migrations and are tested there.
+ * rows a member sees (own votes, own notifications, own survey answers, their
+ * own cohort's rows plus rows shared with every cohort, archived members'
+ * content hidden); the real rules live in supabase/migrations and are tested
+ * there (npm run test:rls).
  */
 
 export interface DemoCookies {
@@ -25,17 +27,18 @@ export interface DemoCookies {
 type Result = { data: unknown; error: { message: string; code?: string } | null; count: number | null; status: number };
 type Pred = (r: Row) => boolean;
 
-/** Tables a member reads only their own rows of (admins see all unless noted). */
-const OWN_ROWS: Record<string, { col: string; adminSeesAll: boolean }> = {
-  members: { col: "id", adminSeesAll: true },
-  votes: { col: "member_id", adminSeesAll: true },
-  notifications: { col: "member_id", adminSeesAll: false },
-  feedback: { col: "member_id", adminSeesAll: true },
-  switch_requests: { col: "member_id", adminSeesAll: true },
-  timeslot_responses: { col: "member_id", adminSeesAll: true },
-  survey_responses: { col: "member_id", adminSeesAll: true },
-  survey_answers: { col: "member_id", adminSeesAll: true },
-  allowlist: { col: "__admin_only__", adminSeesAll: true },
+/** Tables whose rows carry cohort_id directly (null = every cohort). */
+const COHORT_TABLES = new Set([
+  "key_dates", "residentials", "cycles", "subjects", "admin_meetings", "timeslot_polls", "groups",
+  "events", "announcements", "resources", "surveys", "topics", "feedback", "feature_flags", "app_config",
+]);
+/** Cohort-owned tables whose new rows default to the author's cohort (default_cohort()). */
+const COHORT_DEFAULT = new Set([...COHORT_TABLES].filter((t) => t !== "feature_flags" && t !== "app_config"));
+/** Creator columns: rows by archived members are hidden (archived_hidden migration). */
+const CREATOR: Record<string, string> = {
+  events: "created_by", residential_events: "created_by", topics: "created_by", announcements: "posted_by",
+  resources: "uploaded_by", stays: "member_id", rsvps: "member_id", votes: "member_id", comments: "member_id",
+  announcement_comments: "member_id", survey_responses: "member_id", survey_answers: "member_id",
 };
 
 const same = (a: unknown, b: unknown) => (a === null || a === undefined ? b === null || b === undefined : String(a) === String(b));
@@ -112,6 +115,29 @@ class DemoQuery implements PromiseLike<Result> {
     (map[op] ?? (() => this.preds.push(() => true)))();
     return this;
   }
+  /**
+   * PostgREST-style OR of simple filters: "a.is.null,a.eq.x". With
+   * referencedTable, the filters apply to the joined parent row (e.g.
+   * residentials for residential_events), as an !inner embed would.
+   */
+  or(expr: string, opts?: { referencedTable?: string }) {
+    const parts = expr.split(",").map((p) => {
+      const [c, op, ...rest] = p.split(".");
+      const inner = new DemoQuery(this.client, this.name);
+      inner.filter(c, op, rest.join("."));
+      return inner.preds[0];
+    });
+    const refTable = opts?.referencedTable;
+    this.preds.push((r) => {
+      let target: Row | undefined = r;
+      if (refTable) {
+        const fk = `${refTable.replace(/s$/, "")}_id`;
+        target = this.client.store.table(refTable).find((x) => same(x.id, r[fk]));
+      }
+      return target !== undefined && parts.some((p) => p(target as Row));
+    });
+    return this;
+  }
   order(col: string, opts?: { ascending?: boolean; nullsFirst?: boolean }) {
     const asc = opts?.ascending ?? true;
     this.orders.push({ col, asc, nullsFirst: opts?.nullsFirst ?? !asc });
@@ -130,23 +156,18 @@ class DemoQuery implements PromiseLike<Result> {
   }
 
   private visible(rows: Row[]): Row[] {
-    const rule = OWN_ROWS[this.name];
-    const { memberId, isServiceRole } = this.client;
-    if (isServiceRole || !rule) return rows;
-    const admin = this.client.isAdmin();
-    if (admin && rule.adminSeesAll) return rows;
-    if (rule.col === "__admin_only__") return [];
-    return rows.filter((r) => same(r[rule.col], memberId));
+    if (this.client.isServiceRole) return rows;
+    return rows.filter((r) => this.client.canRead(this.name, r));
   }
 
   private finish(rows: Row[]): Result {
     let out = rows.map((r) => ({ ...r }));
+    if (this.lim !== null) out = out.slice(this.offset, this.offset + this.lim);
     if (this.one) {
       if (out.length === 1) return { data: out[0], error: null, count: null, status: 200 };
       if (out.length === 0 && this.one === "maybe") return { data: null, error: null, count: null, status: 200 };
       return { data: null, error: { code: "PGRST116", message: `Expected one row, got ${out.length}` }, count: null, status: 406 };
     }
-    if (this.lim !== null) out = out.slice(this.offset, this.offset + this.lim);
     return { data: out, error: null, count: null, status: 200 };
   }
 
@@ -155,7 +176,8 @@ class DemoQuery implements PromiseLike<Result> {
     const match = (r: Row) => this.preds.every((p) => p(r));
 
     if (this.op === "select") {
-      let rows = this.visible(store.view(this.name) ?? store.table(this.name)).filter(match);
+      const view = store.view(this.name, this.client.isServiceRole ? null : this.client);
+      let rows = (view ?? this.visible(store.table(this.name))).filter(match);
       for (const o of [...this.orders].reverse()) {
         rows = [...rows].sort((a, b) => {
           const x = a[o.col], y = b[o.col];
@@ -183,7 +205,10 @@ class DemoQuery implements PromiseLike<Result> {
           if (!this.ignoreDup) Object.assign(existing, raw);
           written.push(existing);
         } else {
-          const row = store.withDefaults(this.name, raw);
+          const withCohort = COHORT_DEFAULT.has(this.name) && !("cohort_id" in raw)
+            ? { ...raw, cohort_id: this.client.myCohort() ?? store.firstCohort() }
+            : raw;
+          const row = store.withDefaults(this.name, withCohort);
           table.push(row);
           written.push(row);
         }
@@ -210,9 +235,86 @@ export class DemoClient {
     readonly isServiceRole: boolean,
   ) {}
 
+  private me(): Row | undefined {
+    const m = this.store.table("members").find((x) => x.id === this.memberId);
+    return m && !m.archived_at ? m : undefined;
+  }
+
   isAdmin(): boolean {
-    const me = this.store.table("members").find((m) => m.id === this.memberId);
-    return me?.role === "admin" && !me.archived_at;
+    return this.me()?.role === "admin";
+  }
+
+  isOwner(): boolean {
+    return this.me()?.is_owner === true;
+  }
+
+  myCohort(): string | null {
+    return (this.me()?.cohort_id as string | undefined) ?? null;
+  }
+
+  /** can_see_cohort(): own cohort, rows shared with every cohort (null), or the owner. */
+  canSeeCohort(c: unknown): boolean {
+    if (!this.me()) return false;
+    return c == null || same(c, this.myCohort()) || this.isOwner();
+  }
+
+  /** can_admin_cohort(): the owner, or an admin of that cohort (any admin for shared rows). */
+  canAdminCohort(c: unknown): boolean {
+    return this.isOwner() || (this.isAdmin() && (c == null || same(c, this.myCohort())));
+  }
+
+  private isActive(id: unknown): boolean {
+    if (id == null) return true;
+    const m = this.store.table("members").find((x) => same(x.id, id));
+    return !m || !m.archived_at;
+  }
+
+  private parent(table: string, id: unknown): Row | undefined {
+    return this.store.table(table).find((x) => same(x.id, id));
+  }
+
+  /** Can the signed-in member read this row? Mirrors the SELECT policies. */
+  canRead(table: string, r: Row): boolean {
+    const me = this.me();
+    if (!me) return false;
+    const mine = (col: string) => same(r[col], this.memberId);
+    const creator = CREATOR[table];
+    if (creator && !this.isActive(r[creator])) return false;
+    const seeParent = (t: string, id: unknown) => {
+      const p = this.parent(t, id);
+      return p !== undefined && this.canRead(t, p);
+    };
+    const adminOfParent = (t: string, id: unknown) => {
+      const p = this.parent(t, id);
+      return p !== undefined && this.canAdminCohort(p.cohort_id);
+    };
+    switch (table) {
+      case "members": return mine("id") || this.canAdminCohort(r.cohort_id);
+      case "allowlist": return this.canAdminCohort(r.cohort_id);
+      case "app_config": return this.canAdminCohort(r.cohort_id);
+      case "topics": return this.canAdminCohort(r.cohort_id);
+      case "surveys": return this.canAdminCohort(r.cohort_id) || (this.canSeeCohort(r.cohort_id) && r.status !== "draft");
+      case "feedback": return mine("member_id") || this.isAdmin();
+      case "notifications": return mine("member_id");
+      case "votes": return mine("member_id") || adminOfParent("topics", r.topic_id);
+      case "comments": return adminOfParent("topics", r.topic_id);
+      case "stays": case "residential_events": return seeParent("residentials", r.residential_id);
+      case "rsvps": return seeParent(r.subject_type === "event" ? "events" : "residential_events", r.subject_id);
+      case "announcement_comments": return seeParent("announcements", r.announcement_id);
+      case "group_members": case "group_subjects": return seeParent("groups", r.group_id);
+      case "class_days": return seeParent("subjects", r.subject_id);
+      case "member_sections": return mine("member_id") || adminOfParent("subjects", r.subject_id);
+      case "switch_requests": {
+        const day = this.parent("class_days", r.class_day_id);
+        return mine("member_id") || (day !== undefined && adminOfParent("subjects", day.subject_id));
+      }
+      case "timeslot_responses": return mine("member_id") || adminOfParent("timeslot_polls", r.poll_id);
+      case "survey_questions": return seeParent("surveys", r.survey_id);
+      case "survey_options": return seeParent("survey_questions", r.question_id);
+      case "survey_responses": case "survey_answers": return mine("member_id") || adminOfParent("surveys", r.survey_id);
+      default:
+        return COHORT_TABLES.has(table) ? this.canSeeCohort(r.cohort_id) : true;
+    }
   }
 
   from(name: string) {
@@ -233,6 +335,13 @@ export class DemoClient {
       else t.survey_responses.push({ survey_id: surveyId, member_id: this.memberId, submitted_at: now, updated_at: now });
       return { data: null, error: null, count: null, status: 200 };
     }
+    if (name === "hub_owners") {
+      // Owners' names for every cohort's admins (read-only, not a members row).
+      const owners = this.isAdmin()
+        ? this.store.table("members").filter((m) => m.is_owner && !m.archived_at).map((m) => ({ name: m.name, email: m.email }))
+        : [];
+      return { data: owners, error: null, count: null, status: 200 };
+    }
     return { data: null, error: null, count: null, status: 200 };
   }
 
@@ -246,7 +355,10 @@ export class DemoClient {
     let m = members.find((x) => same(x.email, email));
     const allowed = this.store.table("allowlist").find((a) => same(a.email, email) && a.status === "active");
     if (!m && allowed) {
-      m = this.store.withDefaults("members", { email, name: null, role: allowed.role, last_sign_in_at: null });
+      m = this.store.withDefaults("members", {
+        email, name: null, role: allowed.role, last_sign_in_at: null,
+        cohort_id: allowed.cohort_id ?? this.store.firstCohort(),
+      });
       members.push(m);
     }
     return m;

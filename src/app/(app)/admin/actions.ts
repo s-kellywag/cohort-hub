@@ -7,6 +7,7 @@ import { createClient } from "@/lib/db/server";
 import { createAdminClient } from "@/lib/db/admin";
 import { publicEnv } from "@/lib/env";
 import { domainsLabel } from "@/lib/email-domain";
+import { postCohort } from "@/lib/cohort-scope";
 import type { Role } from "@/lib/db/types";
 import { parseEmails, safeHttp } from "./allowlist-emails";
 
@@ -30,11 +31,16 @@ export async function addToAllowlist(
   }
 
   const supabase = await createClient();
+  // New people join the inviting admin's cohort. Only the owner may pick
+  // another cohort (the access rules refuse anything else anyway).
+  const chosenCohort = String(formData.get("cohort_id") ?? "");
+  const cohortId = admin.is_owner && /^[0-9a-f-]{36}$/i.test(chosenCohort) ? chosenCohort : admin.cohort_id;
   const rows = valid.map((email) => ({
     email,
     role: role as Role,
     status: "active" as const,
     invited_by: admin.id,
+    cohort_id: cohortId,
   }));
   const { error } = await supabase
     .from("allowlist")
@@ -116,6 +122,12 @@ export async function revokeMember(formData: FormData): Promise<void> {
   const email = String(formData.get("email") ?? "").toLowerCase();
 
   const supabase = await createClient();
+  // The service key below skips access rules: only revoke someone this admin
+  // can see (their own cohort; the owner sees everyone).
+  if (memberId) {
+    const { data: target } = await supabase.from("members").select("id").eq("id", memberId).maybeSingle();
+    if (!target) return;
+  }
   if (email) {
     await supabase.from("allowlist").update({ status: "revoked" }).eq("email", email);
   }
@@ -147,11 +159,11 @@ export async function setLmsConfig(formData: FormData): Promise<void> {
     .from("app_config")
     .upsert(
       [
-        { key: "LMS_LINK", value: link, updated_by: admin.id, updated_at: now },
-        { key: "LMS_ICS_URL", value: icsUrl, updated_by: admin.id, updated_at: now },
-        { key: "WHATSAPP_URL", value: whatsapp, updated_by: admin.id, updated_at: now },
+        { cohort_id: admin.cohort_id, key: "LMS_LINK", value: link, updated_by: admin.id, updated_at: now },
+        { cohort_id: admin.cohort_id, key: "LMS_ICS_URL", value: icsUrl, updated_by: admin.id, updated_at: now },
+        { cohort_id: admin.cohort_id, key: "WHATSAPP_URL", value: whatsapp, updated_by: admin.id, updated_at: now },
       ],
-      { onConflict: "key" },
+      { onConflict: "cohort_id,key" },
     );
   revalidatePath("/admin");
   revalidatePath("/dashboard");
@@ -167,7 +179,7 @@ const KeyDateSchema = z.object({
 });
 
 export async function addKeyDate(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = KeyDateSchema.safeParse({
     title: formData.get("title"),
     course: formData.get("course") || undefined,
@@ -184,6 +196,7 @@ export async function addKeyDate(formData: FormData): Promise<void> {
     date: parsed.data.date,
     type: parsed.data.type ?? null,
     is_residential: Boolean(parsed.data.is_residential),
+    cohort_id: postCohort(formData.get("audience"), admin.cohort_id, true),
   });
   revalidatePath("/admin");
   revalidatePath("/dashboard");
@@ -191,7 +204,7 @@ export async function addKeyDate(formData: FormData): Promise<void> {
 
 /** Edit an existing key date in place (same fields and rules as adding one). */
 export async function updateKeyDate(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = z.string().uuid().safeParse(formData.get("id"));
   const parsed = KeyDateSchema.safeParse({
     title: formData.get("title"),
@@ -211,6 +224,7 @@ export async function updateKeyDate(formData: FormData): Promise<void> {
       date: parsed.data.date,
       type: parsed.data.type ?? null,
       is_residential: Boolean(parsed.data.is_residential),
+      cohort_id: postCohort(formData.get("audience"), admin.cohort_id, true),
     })
     .eq("id", id.data);
   revalidatePath("/admin");
@@ -238,7 +252,7 @@ const ResidentialSchema = z
   .refine((r) => r.end_date >= r.start_date, { message: "End must be on or after start" });
 
 export async function addResidential(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = ResidentialSchema.safeParse({
     name: formData.get("name"),
     location: formData.get("location") || undefined,
@@ -253,6 +267,7 @@ export async function addResidential(formData: FormData): Promise<void> {
     location: parsed.data.location ?? null,
     start_date: parsed.data.start_date,
     end_date: parsed.data.end_date,
+    cohort_id: postCohort(formData.get("audience"), admin.cohort_id, true),
   });
   revalidatePath("/admin");
   revalidatePath("/dashboard");
@@ -261,7 +276,7 @@ export async function addResidential(formData: FormData): Promise<void> {
 
 /** Edit a residential week in place. Stays, events and RSVPs stay attached. */
 export async function updateResidential(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = z.string().uuid().safeParse(formData.get("id"));
   const parsed = ResidentialSchema.safeParse({
     name: formData.get("name"),
@@ -279,6 +294,7 @@ export async function updateResidential(formData: FormData): Promise<void> {
       location: parsed.data.location ?? null,
       start_date: parsed.data.start_date,
       end_date: parsed.data.end_date,
+      cohort_id: postCohort(formData.get("audience"), admin.cohort_id, true),
     })
     .eq("id", id.data);
   revalidatePath("/admin");

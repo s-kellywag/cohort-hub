@@ -14,8 +14,8 @@ export async function setPageFlag(formData: FormData): Promise<void> {
 
   const supabase = await createClient();
   await supabase.from("feature_flags").upsert(
-    { key, enabled, updated_by: admin.id, updated_at: new Date().toISOString() },
-    { onConflict: "key" },
+    { cohort_id: admin.cohort_id, key, enabled, updated_by: admin.id, updated_at: new Date().toISOString() },
+    { onConflict: "cohort_id,key" },
   );
   // Nav lives in the root layout — revalidate everything so it updates app-wide.
   revalidatePath("/", "layout");
@@ -34,8 +34,8 @@ export async function setPageArchived(formData: FormData): Promise<void> {
 
   const supabase = await createClient();
   await supabase.from("feature_flags").upsert(
-    { key: archiveKey(href), enabled: archived, updated_by: admin.id, updated_at: new Date().toISOString() },
-    { onConflict: "key" },
+    { cohort_id: admin.cohort_id, key: archiveKey(href), enabled: archived, updated_by: admin.id, updated_at: new Date().toISOString() },
+    { onConflict: "cohort_id,key" },
   );
   revalidatePath("/", "layout");
 }

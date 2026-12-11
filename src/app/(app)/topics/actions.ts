@@ -37,10 +37,12 @@ export async function nominateTopic(
     description: parsed.data.description ?? null,
     category: parsed.data.category ?? null,
     created_by: member.id,
+    cohort_id: member.cohort_id,
   });
   if (error) return { ok: false, message: `Failed: ${error.message}` };
 
   await notifyAllMembers(
+    member.cohort_id,
     "topic_new",
     `New topic nominated: "${parsed.data.title}"`,
     "/topics",

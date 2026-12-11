@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin, requireMember } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { notifyAllMembers } from "@/lib/topics";
+import { postCohort } from "@/lib/cohort-scope";
 
 const AnnouncementSchema = z.object({
   title: z.string().trim().min(3, { error: "Add a short title." }).max(160),
@@ -29,16 +30,20 @@ export async function postAnnouncement(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
 
+  // Admins may post to their own cohort or to every cohort.
+  const cohortId = postCohort(formData.get("audience"), admin.cohort_id, true);
   const supabase = await createClient();
   const { error } = await supabase.from("announcements").insert({
     title: parsed.data.title,
     body: parsed.data.body,
     posted_by: admin.id,
+    cohort_id: cohortId,
   });
   if (error) return { ok: false, message: `Failed: ${error.message}` };
 
   if (parsed.data.notify) {
     await notifyAllMembers(
+      cohortId,
       "announcement",
       `📣 ${parsed.data.title}`,
       "/announcements",

@@ -1,4 +1,5 @@
 import type { KeyDateRow, ResidentialRow } from "@/lib/db/types";
+import { AudienceSelect } from "@/components/AudienceSelect";
 import { deleteKeyDate, deleteResidential, updateKeyDate, updateResidential } from "./actions";
 
 const inputCls =
@@ -18,6 +19,7 @@ export function ResidentialAdminRow({ r }: { r: ResidentialRow }) {
           <span className="text-[#1E262C]">
             🏫 {r.name}
             {r.location ? <span className="text-[#9AA2A6]"> · {r.location}</span> : null}
+            {r.cohort_id === null ? <span className="ml-1 rounded bg-[#E7EDF1] px-1.5 text-[11px] font-semibold text-[#023069]">All cohorts</span> : null}
             <span className="text-[#9AA2A6]"> · {r.start_date} → {r.end_date}</span>
           </span>
           <span className="flex items-center gap-3">
@@ -49,6 +51,7 @@ export function ResidentialAdminRow({ r }: { r: ResidentialRow }) {
             End
             <input name="end_date" type="date" required defaultValue={r.end_date} className={`mt-1 ${inputCls}`} />
           </label>
+          <AudienceSelect all={r.cohort_id === null} />
           <button type="submit" className={saveBtn}>Save changes</button>
         </form>
       </details>
@@ -67,6 +70,7 @@ export function KeyDateAdminRow({ d }: { d: KeyDateRow }) {
             {d.title}
             {d.course ? <span className="text-[#9AA2A6]"> · {d.course}</span> : null}
             {d.type ? <span className="text-[#9AA2A6]"> · {d.type}</span> : null}
+            {d.cohort_id === null ? <span className="ml-1 rounded bg-[#E7EDF1] px-1.5 text-[11px] font-semibold text-[#023069]">All cohorts</span> : null}
           </span>
           <span className="flex items-center gap-3">
             <span className={editSummary}>
@@ -101,6 +105,7 @@ export function KeyDateAdminRow({ d }: { d: KeyDateRow }) {
             <label className="flex items-center gap-2 pb-2 text-xs text-[#5A656B]">
               <input type="checkbox" name="is_residential" defaultChecked={d.is_residential} /> Residential
             </label>
+            <AudienceSelect all={d.cohort_id === null} />
             <button type="submit" className={saveBtn}>Save</button>
           </div>
         </form>

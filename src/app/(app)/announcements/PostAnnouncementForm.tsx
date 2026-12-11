@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { AudienceSelect } from "@/components/AudienceSelect";
 import { postAnnouncement, type AnnouncementState } from "./actions";
 
 const initial: AnnouncementState = {};
@@ -49,8 +50,9 @@ export function PostAnnouncementForm() {
         placeholder="Announcement text…"
         className="rounded-lg border border-[#D6DBDE] bg-[#FAFAFB] px-3 py-2 text-sm text-[#0E151B] outline-none focus:border-[#023069]"
       />
+      <AudienceSelect />
       <label className="flex items-center gap-2 text-sm text-[#5A656B]">
-        <input type="checkbox" name="notify" defaultChecked /> Notify all members
+        <input type="checkbox" name="notify" defaultChecked /> Notify everyone who can see it
         in-app
       </label>
       {state.message ? (

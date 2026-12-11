@@ -26,6 +26,13 @@ export interface MemberRow {
   /** Optional usual-availability window as local hour-of-day [0..24); null = unset. */
   work_start: number | null;
   work_end: number | null;
+  /** The member's cohort (multi-cohort build). */
+  cohort_id: string;
+  /** The hub owner (usually whoever runs the deployment): sees and manages every cohort. */
+  is_owner: boolean;
+  /** Who sees their WhatsApp number: own cohort, all cohorts, or the chosen ones. */
+  whatsapp_scope: "own" | "all" | "chosen";
+  whatsapp_cohorts: string[];
 }
 
 export interface AllowlistRow {
@@ -44,6 +51,8 @@ export interface KeyDateRow {
   type: string | null;
   is_residential: boolean;
   created_at: string;
+  /** null = every cohort (the whole program). */
+  cohort_id?: string | null;
 }
 
 export interface ResidentialRow {
@@ -54,6 +63,8 @@ export interface ResidentialRow {
   end_date: string; // YYYY-MM-DD
   sort_order: number;
   created_at: string;
+  /** null = every cohort (e.g. shared electives). */
+  cohort_id?: string | null;
 }
 
 export interface EventRow {

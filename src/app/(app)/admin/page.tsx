@@ -14,6 +14,8 @@ import type {
   SubjectRow,
 } from "@/lib/db/types";
 import { AddAllowlistForm } from "./AddAllowlistForm";
+import { AudienceSelect } from "@/components/AudienceSelect";
+import { getCohorts } from "@/lib/cohorts-server";
 import { AdminSectionNav } from "./AdminSectionNav";
 import { AllowlistTable } from "./AllowlistTable";
 import { ClassTimeAdmin } from "./ClassTimeAdmin";
@@ -46,15 +48,20 @@ export const metadata = { title: "Admin" };
  * has signed in; only a non-null `last_sign_in_at` does. We read it from the
  * auth admin API (it isn't mirrored into `public.members`).
  */
-async function fetchLastSignIns(): Promise<Map<string, string | null>> {
+async function fetchLastSignIns(): Promise<Map<string, string | null> | null> {
   const adminDb = createAdminClient();
   const map = new Map<string, string | null>();
   const perPage = 1000;
   // Page through all auth users; a cohort is small, so a few pages at most.
   for (let page = 1; page <= 20; page += 1) {
     const { data, error } = await adminDb.auth.admin.listUsers({ page, perPage });
+    if (error) {
+      // Without this the Members list silently showed nobody.
+      console.error("[admin] couldn't read sign-in times:", error.message);
+      return null;
+    }
     const users = data?.users ?? [];
-    if (error || users.length === 0) break;
+    if (users.length === 0) break;
     for (const u of users) map.set(u.id, u.last_sign_in_at ?? null);
     if (users.length < perPage) break;
   }
@@ -81,7 +88,7 @@ export default async function AdminPage() {
   ] = await Promise.all([
     supabase
       .from("allowlist")
-      .select("email, role, status, invited_by, created_at")
+      .select("email, role, status, invited_by, created_at, cohort_id")
       .order("created_at", { ascending: true }),
     supabase
       .from("members")
@@ -89,11 +96,11 @@ export default async function AdminPage() {
       .order("created_at", { ascending: true }),
     supabase
       .from("key_dates")
-      .select("id, title, course, date, type, is_residential, created_at")
+      .select("id, title, course, date, type, is_residential, created_at, cohort_id")
       .order("date", { ascending: true }),
     supabase
       .from("residentials")
-      .select("id, name, location, start_date, end_date, sort_order, created_at")
+      .select("id, name, location, start_date, end_date, sort_order, created_at, cohort_id")
       .order("start_date", { ascending: true }),
     getLmsConfig(),
     getWhatsappUrl(),
@@ -106,18 +113,27 @@ export default async function AdminPage() {
   ]);
 
   const allowRows = (allowlist ?? []) as AllowlistRow[];
+  const cohortBadges = new Map((await getCohorts()).map((c) => [c.id, c.badge]));
   // Only the columns the SELECT fetches (no whatsapp/lms_ics_url/calendar_token
   // — the admin list doesn't need that contact/secret data).
   const memberRows = (members ?? []) as Pick<
     MemberRow,
     "id" | "email" | "name" | "role" | "created_at" | "archived_at"
   >[];
+  // Cohort admins see the hub owner as a read-only note (hub_owners(), not a
+  // members row, so the owner never joins this cohort's lists or counts).
+  const owners = admin.is_owner
+    ? []
+    : (((await supabase.rpc("hub_owners")).data ?? []) as { name: string | null; email: string }[]).filter(
+        (o) => !memberRows.some((m) => m.email === o.email),
+      );
   // A member is only shown once they've actually signed in (non-null
   // last_sign_in_at). Invited-but-never-logged-in people still have a members
   // row (created at invite time) — they stay in the Allowlist section above.
+  // If sign-in times can't be read, show everyone rather than no one.
   const membersWithSignIn = memberRows.map((m) => ({
     ...m,
-    lastSignInAt: lastSignIns.get(m.id) ?? null,
+    lastSignInAt: lastSignIns ? (lastSignIns.get(m.id) ?? null) : "unknown",
   }));
   const signedInMembers = selectSignedInMembers(membersWithSignIn);
   const pendingCount = memberRows.length - signedInMembers.length;
@@ -153,14 +169,28 @@ export default async function AdminPage() {
       <PageFlags flags={pageFlags} />
 
       <CollapsibleSection title="Add members" id="add-members">
-        <AddAllowlistForm />
+        <AddAllowlistForm
+          cohorts={admin.is_owner ? (await getCohorts()).map((c) => ({ id: c.id, name: c.name })) : undefined}
+          defaultCohort={admin.cohort_id}
+        />
       </CollapsibleSection>
 
       <CollapsibleSection title="Allowlist" count={allowRows.length} id="allowlist">
-        <AllowlistTable rows={allowRows} />
+        <AllowlistTable
+          rows={allowRows.map((r) => ({
+            ...r,
+            cohort: cohortBadges.get((r as AllowlistRow & { cohort_id?: string }).cohort_id ?? "") ?? undefined,
+          }))}
+        />
       </CollapsibleSection>
 
       <CollapsibleSection title="Members" count={signedInMembers.length} id="members">
+        {owners.length > 0 ? (
+          <p className="mb-3 rounded-xl bg-[#E7EDF1] px-3 py-2 text-sm text-[#1E262C]">
+            <span className="font-semibold">Hub owner:</span>{" "}
+            {owners.map((o) => o.name || o.email).join(", ")} — can see and manage every cohort, including this one.
+          </p>
+        ) : null}
         <p className="mb-3 text-xs text-[#9AA2A6]">
           Members appear here after their first sign-in.
           {pendingCount > 0
@@ -346,6 +376,7 @@ export default async function AdminPage() {
               className="mt-1 w-full rounded-lg border border-[#D6DBDE] bg-[#FAFAFB] px-3 py-2 text-sm text-[#0E151B] outline-none focus:border-[#023069]"
             />
           </label>
+          <AudienceSelect />
           <button
             type="submit"
             className="self-start rounded-[10px] bg-[#023069] px-4 py-2 text-sm font-semibold text-white hover:bg-[#02214A]"
@@ -397,6 +428,7 @@ export default async function AdminPage() {
           <label className="flex items-end gap-2 pb-2 text-sm text-[#5A656B]">
             <input type="checkbox" name="is_residential" /> Residential
           </label>
+          <AudienceSelect />
           <button
             type="submit"
             className="self-start rounded-[10px] bg-[#023069] px-4 py-2 text-sm font-semibold text-white hover:bg-[#02214A]"

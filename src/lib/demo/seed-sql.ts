@@ -4,13 +4,16 @@
  * script and the unit tests can call it.
  *
  * Ids: "@member:01" becomes md5('cohort-hub:member:01')::uuid, which is
- * stable across runs and identical to the in-memory store's ids.
+ * stable across runs and identical to the in-memory store's ids. Cohorts are
+ * the exception: the first migration already created one (code 'main') with a
+ * random id that existing rows point at, so the seed renames it and refers to
+ * cohorts by code ("@cohort:north" becomes a lookup on cohorts.code).
  */
 import { buildDemoCohort, type DemoRow, type DemoTables, type DemoValue } from "./cohort.ts";
 
 /** Insert order respects foreign keys. */
 export const SEED_ORDER = [
-  "allowlist", "members", "app_config", "feature_flags", "key_dates",
+  "cohorts", "allowlist", "members", "app_config", "feature_flags", "key_dates",
   "events", "residentials", "stays", "residential_events", "rsvps",
   "topics", "votes", "comments", "admin_meetings",
   "announcements", "announcement_comments", "notifications",
@@ -24,19 +27,24 @@ export const SEED_ORDER = [
 const SKIP: Record<string, string[]> = {
   allowlist: ["invited_by"],
   members: ["last_sign_in_at"],
+  cohorts: ["id"],
   exchange_sessions: ["confirmed_date_id"],
 };
 
 /** Upsert targets for tables a migration already seeds. */
 const CONFLICT: Record<string, string> = {
-  app_config: "(key) do update set value = excluded.value",
-  feature_flags: "(key) do update set enabled = excluded.enabled",
-  members: "(id) do update set name = excluded.name, timezone = excluded.timezone, home_city = excluded.home_city, work_start = excluded.work_start, work_end = excluded.work_end, calendar_token = excluded.calendar_token, created_at = excluded.created_at",
+  cohorts: "(code) do update set name = excluded.name, badge = excluded.badge, sort_order = excluded.sort_order",
+  app_config: "(cohort_id, key) do update set value = excluded.value",
+  feature_flags: "(cohort_id, key) do update set enabled = excluded.enabled",
+  members: "(id) do update set name = excluded.name, timezone = excluded.timezone, home_city = excluded.home_city, work_start = excluded.work_start, work_end = excluded.work_end, calendar_token = excluded.calendar_token, created_at = excluded.created_at, cohort_id = excluded.cohort_id, is_owner = excluded.is_owner, whatsapp = excluded.whatsapp, whatsapp_scope = excluded.whatsapp_scope, whatsapp_cohorts = excluded.whatsapp_cohorts",
 };
 
 const FAR_CLOSE = "2999-01-01T00:00:00.000Z";
 
-export const ref = (key: string) => `md5('cohort-hub:${key.slice(1)}')::uuid`;
+export const ref = (key: string) =>
+  key.startsWith("@cohort:")
+    ? `(select id from public.cohorts where code = '${key.slice("@cohort:".length).replace(/'/g, "''")}')`
+    : `md5('cohort-hub:${key.slice(1)}')::uuid`;
 const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 export function sqlValue(v: DemoValue): string {
@@ -99,6 +107,10 @@ export function buildSeedSql(today: Date = new Date()): string {
   ];
   for (const table of SEED_ORDER) {
     const rows = t[table] ?? [];
+    if (table === "cohorts" && rows.length) {
+      // The migrations created the first cohort as 'main'; it becomes the demo's first cohort.
+      out.push(`update public.cohorts set code = ${sqlValue(rows[0].code)} where code = 'main' and not exists (select 1 from public.cohorts where code = ${sqlValue(rows[0].code)});\n`);
+    }
     if (table === "members") {
       out.push(authSql(t));
     }
@@ -114,7 +126,18 @@ export function buildSeedSql(today: Date = new Date()): string {
       out.push(insertSql(table, rows.map((r) => (r.status === "closed" ? { ...r, status: "open", closes_at: FAR_CLOSE } : r))));
       continue;
     }
+    if (table === "survey_responses") {
+      // Answers are accepted only from a signed-in member who can see the survey
+      // (survey_accepting checks the cohort). The seed has no signed-in user, so
+      // the open-survey triggers are paused for these two inserts.
+      out.push("alter table public.survey_responses disable trigger enforce_survey_open_responses;");
+      out.push("alter table public.survey_answers disable trigger enforce_survey_open_answers;\n");
+    }
     out.push(insertSql(table, rows));
+    if (table === "survey_answers") {
+      out.push("alter table public.survey_responses enable trigger enforce_survey_open_responses;");
+      out.push("alter table public.survey_answers enable trigger enforce_survey_open_answers;\n");
+    }
   }
   for (const s of t.surveys.filter((r) => r.status === "closed")) {
     out.push(`update public.surveys set status = 'closed', closes_at = ${sqlValue(s.closes_at)} where id = ${ref(String(s.id))};\n`);

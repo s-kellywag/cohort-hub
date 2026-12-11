@@ -2,6 +2,8 @@ import { requireMember } from "@/lib/auth";
 import { getUnreadCount } from "@/lib/topics";
 import { getWhatsappUrl } from "@/lib/config";
 import { getPageFlags } from "@/lib/flags";
+import { getCohort } from "@/lib/cohorts-server";
+import { SITE } from "@/config/site";
 import { TopNav } from "./TopNav";
 
 /**
@@ -15,10 +17,11 @@ export default async function AppLayout({
 }) {
   const member = await requireMember();
   const isAdmin = member.role === "admin";
-  const [unread, whatsappUrl, flags] = await Promise.all([
+  const [unread, whatsappUrl, flags, cohort] = await Promise.all([
     getUnreadCount(),
     getWhatsappUrl(),
     getPageFlags(),
+    getCohort(member.cohort_id),
   ]);
 
   return (
@@ -29,6 +32,7 @@ export default async function AppLayout({
         email={member.email}
         whatsappUrl={whatsappUrl}
         flags={flags}
+        badge={cohort?.badge ?? SITE.cohortBadge}
       />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
     </div>

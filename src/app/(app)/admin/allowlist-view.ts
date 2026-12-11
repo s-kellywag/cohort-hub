@@ -9,9 +9,12 @@ import type { AllowlistRow, MemberRow } from "@/lib/db/types";
 export type AllowlistViewRow = Pick<
   AllowlistRow,
   "email" | "role" | "status" | "created_at"
->;
+> & {
+  /** The cohort's badge, e.g. "SOUTH 27" (optional for older callers). */
+  cohort?: string;
+};
 
-export type AllowlistSortKey = "email" | "role" | "status" | "created_at";
+export type AllowlistSortKey = "email" | "cohort" | "role" | "status" | "created_at";
 export type SortDir = "asc" | "desc";
 
 /**
@@ -21,17 +24,19 @@ export type SortDir = "asc" | "desc";
  */
 export function selectAllowlistRows(
   rows: AllowlistViewRow[],
-  opts: { query: string; sortKey: AllowlistSortKey; sortDir: SortDir },
+  opts: { query: string; sortKey: AllowlistSortKey; sortDir: SortDir; cohort?: string },
 ): AllowlistViewRow[] {
   const q = opts.query.trim().toLowerCase();
+  const inCohort = opts.cohort ? rows.filter((r) => r.cohort === opts.cohort) : rows;
   const filtered = q
-    ? rows.filter(
+    ? inCohort.filter(
         (r) =>
           r.email.toLowerCase().includes(q) ||
           r.role.toLowerCase().includes(q) ||
-          r.status.toLowerCase().includes(q),
+          r.status.toLowerCase().includes(q) ||
+          (r.cohort ?? "").toLowerCase().includes(q),
       )
-    : rows;
+    : inCohort;
 
   const sorted = [...filtered].sort((a, b) =>
     String(a[opts.sortKey] ?? "").localeCompare(String(b[opts.sortKey] ?? "")),

@@ -5,6 +5,8 @@ import { z } from "zod";
 import { requireMember } from "@/lib/auth";
 import { createClient } from "@/lib/db/server";
 import { isValidWhatsapp } from "@/lib/whatsapp";
+import { parseWhatsappScope } from "@/lib/cohort-scope";
+import { getCohorts } from "@/lib/cohorts-server";
 import { parseSchedulingProfile } from "./scheduling-profile";
 
 const NameSchema = z
@@ -86,10 +88,19 @@ export async function updateMyWhatsapp(
     };
   }
 
+  // Who may see the number: own cohort, all cohorts, or the chosen ones.
+  const cohorts = await getCohorts();
+  const { scope, cohorts: chosen } = parseWhatsappScope(
+    formData.get("whatsapp_scope"),
+    formData.getAll("whatsapp_cohort"),
+    member.cohort_id,
+    cohorts.map((c) => c.id),
+  );
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("members")
-    .update({ whatsapp: raw || null })
+    .update({ whatsapp: raw || null, whatsapp_scope: scope, whatsapp_cohorts: chosen })
     .eq("id", member.id);
   if (error) return { ok: false, message: `Failed: ${error.message}` };
 
