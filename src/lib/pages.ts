@@ -9,6 +9,8 @@
 // Visibility model: admins always see every page. Members see a page when it's
 // either non-toggleable (core) or its feature flag is enabled. A missing flag
 // defaults to visible, so nothing disappears before an admin touches it.
+// An admin can also archive a page: it leaves every menu (admins' too), is
+// closed to members, and Restore brings it back with its show/hide setting.
 
 export interface AppPage {
   href: string;
@@ -50,6 +52,70 @@ export function toggleablePages(): AppPage[] {
   return APP_PAGES.filter((p) => p.toggleable);
 }
 
+/** The member visibility flag of a toggleable page (visible when unset). */
+export function flagState(href: string, flags: PageFlags): boolean {
+  return flags[href] ?? true;
+}
+
+/**
+ * Archiving is stored as an extra feature_flags row, keyed "archived:<href>",
+ * so an admin can archive or restore a page without a schema change.
+ */
+export const ARCHIVE_PREFIX = "archived:";
+export function archiveKey(href: string): string {
+  return `${ARCHIVE_PREFIX}${href}`;
+}
+
+/** Archived by an admin (restorable). Core pages can't be archived. */
+export function isArchived(href: string, flags: PageFlags): boolean {
+  const page = APP_PAGES.find((p) => p.href === href);
+  if (!page || !page.toggleable) return false;
+  return flags[archiveKey(href)] === true;
+}
+
+/** Whether a page belongs in this viewer's menu: visible and not archived. */
+export function isPageListed(href: string, isAdmin: boolean, flags: PageFlags): boolean {
+  return !isArchived(href, flags) && isPageVisible(href, isAdmin, flags);
+}
+
+export type PageStatus = "visible" | "admins" | "archived";
+export type PageFilter = "active" | PageStatus;
+export type PageSort = "menu" | "az" | "status";
+
+export interface AdminPageRow {
+  href: string;
+  label: string;
+  icon?: string;
+  status: PageStatus;
+}
+
+/** Every toggleable page with its admin-panel status, in menu order. */
+export function adminPageRows(flags: PageFlags): AdminPageRow[] {
+  return toggleablePages().map((p) => ({
+    href: p.href,
+    label: p.label,
+    icon: p.icon,
+    status: isArchived(p.href, flags) ? "archived" : flagState(p.href, flags) ? "visible" : "admins",
+  }));
+}
+
+const STATUS_ORDER: Record<PageStatus, number> = { visible: 0, admins: 1, archived: 2 };
+
+/** Filter by status and name/path text, then sort, for the admin panel. */
+export function selectAdminPages(
+  rows: AdminPageRow[],
+  opts: { query: string; filter: PageFilter; sort: PageSort },
+): AdminPageRow[] {
+  const q = opts.query.trim().toLowerCase();
+  const out = rows.filter((r) => {
+    if (opts.filter === "active" ? r.status === "archived" : r.status !== opts.filter) return false;
+    return !q || r.label.toLowerCase().includes(q) || r.href.toLowerCase().includes(q);
+  });
+  if (opts.sort === "az") out.sort((a, b) => a.label.localeCompare(b.label));
+  if (opts.sort === "status") out.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+  return out;
+}
+
 /**
  * Pages for a nav-menu group, in registry order. A toggleable page that forgot
  * to set `menuGroup` falls back into "secondary" so a newly-onboarded feature
@@ -76,5 +142,6 @@ export function isPageVisible(href: string, isAdmin: boolean, flags: PageFlags):
   if (isAdmin) return true;
   const page = APP_PAGES.find((p) => p.href === href);
   if (!page || !page.toggleable) return true;
-  return flags[href] ?? true;
+  if (isArchived(href, flags)) return false;
+  return flagState(href, flags);
 }

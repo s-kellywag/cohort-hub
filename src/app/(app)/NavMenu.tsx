@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
-import { isPageVisible, menuPages, type PageFlags } from "@/lib/pages";
+import { isPageListed, menuPages, type PageFlags } from "@/lib/pages";
 
 /** Hamburger menu holding the full navigation + sign out. */
 export function NavMenu({
@@ -31,8 +31,8 @@ export function NavMenu({
 
   // Derived from APP_PAGES (single source of truth) so a newly-onboarded page
   // shows up automatically once its entry is added. Flag/role gating via
-  // isPageVisible; the label carries its icon.
-  const visible = (href: string) => isPageVisible(href, isAdmin, flags);
+  // isPageListed (archived pages drop out for admins too); the label carries its icon.
+  const visible = (href: string) => isPageListed(href, isAdmin, flags);
   const primary = menuPages("primary").filter((l) => visible(l.href));
   const secondary = menuPages("secondary").filter((l) => visible(l.href));
   const linkClass = "block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50";

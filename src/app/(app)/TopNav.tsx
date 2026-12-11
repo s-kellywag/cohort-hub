@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isPageVisible, type PageFlags } from "@/lib/pages";
+import { isPageListed, type PageFlags } from "@/lib/pages";
 import { NavMenu } from "./NavMenu";
 import { SITE } from "@/config/site";
 
@@ -33,7 +33,7 @@ export function TopNav({
 
   // Top bar stays focused on Calendar / Topics / Profile; hide any a member
   // can't see. Admin and everything else live in the menu (☰).
-  const links = PRIMARY.filter((l) => isPageVisible(l.href, isAdmin, flags));
+  const links = PRIMARY.filter((l) => isPageListed(l.href, isAdmin, flags));
 
   return (
     <header className="border-b border-[#EAEDEE] bg-white">
