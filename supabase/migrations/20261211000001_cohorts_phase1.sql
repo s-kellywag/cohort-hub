@@ -6,7 +6,7 @@
 -- exactly as before. If no cohort exists yet, one is created and every
 -- existing row is backfilled to it. Idempotent: safe to re-run.
 --
--- Design (docs/proposals/MULTI_COHORT.md):
+-- Design (docs/MULTI_COHORT.md):
 --   * One cohort per member (members.cohort_id). members.role = admin of
 --     THEIR cohort. members.is_owner = the hub owner, across all cohorts.
 --   * cohort_id on content: set = that cohort only; empty (null) = every

@@ -27,6 +27,7 @@ Set these in your host's environment settings (never commit them):
 | `SUPABASE_SERVICE_ROLE_KEY` | service-role key (server only) |
 | `NEXT_PUBLIC_SITE_URL` | your app URL |
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | optional, for session invites and notices |
+| `STAGING_SIGNIN_EMAIL_DOMAIN` | optional, staging only: a second sign-in domain for test accounts (ignored when `VERCEL_ENV=production`) |
 
 Edit `src/config/site.ts` (name, cohort name, colors, logo, time zone) and replace
 `public/logo.svg`.
@@ -42,7 +43,9 @@ and deploy. Node 24 (`engines` in `package.json`).
 BOOTSTRAP_ADMIN_EMAIL=you@school.example npm run seed:admin   # reads .env.local for the keys
 ```
 
-Sign in at `/login` with that address and the code from your inbox. Then:
+Sign in at `/login` with that address and the code from your inbox. To serve more than one
+cohort, make this account the hub owner and add cohorts as in
+[MULTI_COHORT.md](MULTI_COHORT.md#adding-a-cohort). Then:
 
 - **Add members:** Admin > Add members, paste addresses (only the allowed domain is accepted).
 - **Make someone an admin:** Admin > Members.

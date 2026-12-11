@@ -31,10 +31,12 @@ npm ci
 npm run demo            # DEMO_MODE=1 next dev
 ```
 
-Open http://localhost:3000, sign in as `student01@cohort.example` (an admin) and enter the
-code `000000`. Try `student05@cohort.example` to see the member view. Demo mode keeps 24
-invented members (22 have signed in, which is the count the admin page shows), events, two trips, a live nomination round, a survey and eight expertise
-offers in memory. Nothing is emailed and nothing leaves your machine; changes reset when the
+Open http://localhost:3000, sign in as `student01@cohort.example` (an admin and the hub
+owner) and enter the code `000000`. Try `student05@cohort.example` to see the member view.
+Demo mode keeps two invented cohorts of one program in memory: "Demo Cohort 2027 – North"
+(members 01 to 16) and "– South" (17 to 24; `student17` is its admin, `student20` a member).
+It has 24 members (22 have signed in), six events, three trips (one shared by both cohorts),
+a live nomination round, a survey and eight expertise offers. Nothing is emailed and nothing leaves your machine; changes reset when the
 server restarts.
 
 ### Option B: a local Supabase (the real data layer, with row-level security)
@@ -58,6 +60,7 @@ Sign in as `student01@cohort.example`. The one-time code arrives in the local ma
 
 ```bash
 npm run lint && npm run typecheck && npm test && npm run build
+npm run test:rls   # every migration on an in-memory Postgres, cohort isolation checks, demo seed
 ```
 
 GitHub Actions runs the same gate on every push and pull request
@@ -89,9 +92,13 @@ flowchart LR
 - **Row-level security on every table.** The app's default client runs as the signed-in
   member, so Postgres decides what each person can read. Topic authors and voters are hidden
   behind views that drop those columns.
+- **Several cohorts per deployment.** Each member belongs to one cohort; content is one
+  cohort's or shared with all. Cohort admins run their own cohort and can post to every
+  cohort; a hub owner manages them all. Enforced by row-level security and tested on a real
+  Postgres engine: [docs/MULTI_COHORT.md](docs/MULTI_COHORT.md).
 - **Feature flags** (`feature_flags` table, Admin > Pages & visibility) switch whole modules
   on or off per cohort; admins always see everything, so a new page can be previewed before
-  members see it.
+  members see it. Pages can also be archived (hidden from menus) and restored.
 - **Calendars.** An LMS ICS feed is read in; each member gets a private ICS subscribe link
   out, with events, trip activities and expertise-exchange sessions.
 
@@ -137,16 +144,21 @@ Claude products used: Claude Code (agents, sub-agents and a Skill).
 | Name, cohort, badge, colors, logo, time zone | `src/config/site.ts` | Top bar, page titles, login page, emails and calendar feeds read it. Swap `public/logo.svg`. |
 | Modules on/off | Admin > Pages & visibility | Backed by the `feature_flags` table. |
 | LMS link and calendar feed, group chat link | Admin > Links & LMS | Stored in `app_config`; no redeploy needed. |
-| Members | Admin > Add members | Paste addresses; only the allowed domain is accepted. |
+| Members | Admin > Add members | Paste addresses; only the allowed domain is accepted. The hub owner picks each address's cohort. |
+| Cohorts | SQL, see [docs/MULTI_COHORT.md](docs/MULTI_COHORT.md) | The first cohort is created for you; there is no screen for adding more yet. |
+| Section labels (F1/F2) | `src/config/site.ts` (`sections`) | Each member has one section per subject for the year. |
+| Subjects in the demo | `DEMO_SUBJECTS` in `src/lib/demo/cohort.ts` | Loaded for every demo cohort; edit to your program's subjects. |
+| Staging test sign-in domain | `STAGING_SIGNIN_EMAIL_DOMAIN` env var | Optional second domain for test accounts; ignored when `VERCEL_ENV=production`. |
 | Email sending | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | `console` (default) only logs. |
 
 All variables are listed in [.env.example](.env.example). Deploying: [docs/DEPLOY.md](docs/DEPLOY.md).
-Serving several cohorts from one deployment is sketched in
-[docs/proposals/MULTI_COHORT.md](docs/proposals/MULTI_COHORT.md) (future work).
 
 ## Privacy model
 
-- Members see names of classmates, never their email addresses or roles.
+- Members see names of classmates across every cohort, never their email addresses or roles.
+  Profiles stay within the cohort; a WhatsApp number is shown to the member's own cohort,
+  every cohort, or the cohorts they choose.
+- Archived members' content is hidden and left out of every count.
 - Topic nominations and comments never show their author to members; admins can see authorship
   for moderation only.
 - Individual votes are private to the voter; everyone sees totals.
@@ -156,15 +168,19 @@ Serving several cohorts from one deployment is sketched in
 
 ## Limits and known issues
 
-- `supabase db reset` with the demo seed was not run while preparing this edition (the build
-  machine has no Supabase CLI or Docker). The seed is checked against the migration chain by a
-  unit test (`src/lib/demo/seed-schema.test.ts`), not by a live database.
+- `supabase db reset` itself was not run while preparing this edition (the build machine has
+  no Supabase CLI or Docker). Instead `npm run test:rls` applies every migration and the demo
+  seed to PGlite, an in-memory build of Postgres, with stubs for Supabase's `auth` and
+  `storage` schemas. Supabase-hosted behavior (sending codes, storage uploads) is not covered.
 - Demo mode emulates the row-level-security outcomes the pages rely on, in JavaScript. It is a
   tour, not a security boundary, and must never be enabled on a real deployment.
-- One cohort per deployment. Brand colors in components are Tailwind arbitrary values derived
-  from the brand blue; `site.ts` controls names, logo and the main accent but not every shade.
+- Cohorts are added with SQL; there is no screen for it, and one sign-in domain covers every
+  cohort. Brand colors in components are Tailwind arbitrary values derived from the brand blue; `site.ts` controls names, logo and the main accent but not every shade.
 - The `/residentials` route and table keep their original name; the interface calls them Trips.
-- No browser end-to-end tests yet; unit tests cover pure logic, SQL scripts cover the policies.
+- No browser end-to-end tests yet; unit tests cover pure logic, and `tests/rls` plus the SQL
+  scripts in `docs/sql` cover the policies.
+- The screenshots predate the multi-cohort build: they show one cohort, without the cohort
+  badge in the top bar.
 
 ## License
 

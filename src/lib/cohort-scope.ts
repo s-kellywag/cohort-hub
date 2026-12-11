@@ -1,4 +1,4 @@
-// Pure helpers for the multi-cohort build (docs/proposals/MULTI_COHORT.md).
+// Pure helpers for the multi-cohort build (docs/MULTI_COHORT.md).
 // No server-only imports: used by server code, client components and tests.
 
 export type WhatsappScope = "own" | "all" | "chosen";

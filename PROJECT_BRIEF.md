@@ -37,6 +37,9 @@ with the program office.
     nomination process, post announcements, manage the allowlist and roles, and edit key dates
     and trips. "Rep" and "admin" are one role on purpose: a separate rep role adds complexity
     without benefit at this size.
+- *Built later: one deployment serves several cohorts of the same program. Each cohort has its
+  own admins; one hub owner spans every cohort. See
+  [docs/MULTI_COHORT.md](docs/MULTI_COHORT.md).*
 
 ## 3. Architecture
 
@@ -93,7 +96,9 @@ provider allows registering an app. See [docs/SSO_UPGRADE.md](docs/SSO_UPGRADE.m
 Surveys, class-time preference polls, meeting scheduling across time zones for working groups,
 class-section switch requests, an expertise exchange (classmates teach each other), a
 link-sharing shelf, in-app feedback, and a "contribute a feature" page for classmates'
-prototypes. *Not built: a travel map and an email digest.*
+prototypes. *Also built later: several cohorts per deployment, with trips, key dates and
+announcements shared with "All cohorts" or kept to one; archiving and restoring pages; one
+F1/F2 section per member for the year. Not built: a travel map and an email digest.*
 
 ## 6. Data model sketch
 

@@ -5,7 +5,7 @@ import { castVote, type VoteResult } from "./actions";
 
 const initial: VoteResult = { ok: true };
 
-/** Colour an option by intent — works for the default Yes/Abstain/No and common synonyms. */
+/** Color an option by intent — works for the default Yes/Abstain/No and common synonyms. */
 function tone(opt: string): { sel: string; idle: string } {
   const o = opt.toLowerCase();
   if (/\b(yes|up|upvote|agree|for|support|approve|in favou?r)\b/.test(o))

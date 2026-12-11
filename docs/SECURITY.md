@@ -33,8 +33,12 @@ single-use tokens.
 
 ## Row-level security
 
-- Enabled on every table. Members read shared class data; members write only their own rows;
-  admin-only writes are checked with `public.is_admin()`.
+- Enabled on every table. Members read their own cohort's data and data shared with every
+  cohort (`can_see_cohort()`); members write only their own rows; admin writes are checked
+  with `can_admin_cohort()`, which allows an admin their own cohort and shared rows, and the
+  hub owner every cohort. Details and tests: [MULTI_COHORT.md](MULTI_COHORT.md).
+- **Archived members:** `requireMember()` rejects them, and restrictive policies hide what
+  they wrote from every list and count.
 - **Pseudonymity:** members read topics and comments only through views without the author;
   base tables (with `created_by` / `member_id`) are readable by admins only, for moderation.
 - **Private votes:** a member reads only their own `votes` rows; everyone reads totals through
@@ -45,7 +49,7 @@ single-use tokens.
   in) and authorized by a per-member random token that the member can reset.
 - The service-role key is server-only (`src/lib/env.ts` imports `server-only`).
 
-Must-refuse scripts in `docs/sql/` sign in as a member inside a transaction, attempt every
+`npm run test:rls` checks the cohort rules on an in-memory Postgres in CI. Must-refuse scripts in `docs/sql/` sign in as a member inside a transaction, attempt every
 forbidden action, report PASS/FAIL, and roll everything back.
 
 ## Secrets

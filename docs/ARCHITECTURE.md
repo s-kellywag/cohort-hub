@@ -38,18 +38,22 @@ sequenceDiagram
 | `src/app/(app)/*` | One folder per module: dashboard, calendar, events, residentials (Trips), topics, scheduling, expertise-exchange, switches, class-time, surveys, resources, announcements, feedback, notifications, profile, contribute, about, admin. |
 | `src/app/api/calendar/[token]` | Per-member ICS subscribe feed, authorized by an unguessable token. |
 | `src/lib` | Pure logic (with colocated `*.test.ts`) and server helpers. |
-| `src/lib/email-domain.ts` | `ALLOWED_EMAIL_DOMAIN`: parsing, validation, the domain check. |
+| `src/lib/email-domain.ts` | `ALLOWED_EMAIL_DOMAIN` (plus the optional staging test domain): parsing, validation, the domain check. |
+| `src/lib/cohort-scope.ts`, `src/lib/cohorts-server.ts` | Cohort helpers: audience choice ("All cohorts"), WhatsApp scope, cohort filters for service-role reads. |
 | `src/config/site.ts` | Branding and cohort settings. |
 | `src/lib/pages.ts` | `APP_PAGES`, the single navigation and feature-flag registry. |
 | `src/lib/demo/` | Demo cohort, SQL seed builder, in-memory store and client for `DEMO_MODE`. |
 | `supabase/migrations` | The schema, policies, views and triggers, in order. |
 | `supabase/seed.sql` | Generated demo seed (`npm run demo:seed`). |
 | `docs/sql` | Must-refuse and verify scripts for row-level security. |
+| `tests/rls` | Every migration on PGlite (in-memory Postgres), cohort isolation checks, demo seed check (`npm run test:rls`). |
 
 ## Data model (main tables)
 
-- People: `allowlist` (address, role, status), `members` (minimal record created by a trigger on
-  `auth.users` for allowlisted addresses only).
+- People: `cohorts`; `allowlist` (address, role, status, cohort), `members` (minimal record
+  created by a trigger on `auth.users` for allowlisted addresses only, with `cohort_id`,
+  `is_owner` and the WhatsApp visibility choice). Cohort-owned tables carry `cohort_id`;
+  empty means every cohort. See [MULTI_COHORT.md](MULTI_COHORT.md).
 - Calendar: `key_dates`, `events`, `rsvps`, `residentials` (trip weeks), `stays`,
   `residential_events`; LMS ICS read at request time and cached.
 - Voice: `topics`, `votes` (one per member per topic: Yes / Abstain / No), `comments`,
